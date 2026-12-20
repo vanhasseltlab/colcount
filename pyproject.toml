@@ -8,6 +8,8 @@ dependencies = [
     "alembic>=1.14",
     "jsonschema>=4.23",
     "numpy>=2.0",
+    "pillow>=11",
+    "scikit-image>=0.24",
     "scipy>=1.14",
     "sqlalchemy>=2.0",
     "tifffile>=2024.8",
@@ -58,6 +60,11 @@ warn_unused_ignores = true
 [[tool.mypy.overrides]]
 module = ["scipy.*", "skimage.*", "cv2.*", "tifffile.*", "serial.*", "gxipy.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# scikit-image ships no type information for these functions.
+module = ["colcount.analysis.*"]
+disallow_untyped_calls = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
