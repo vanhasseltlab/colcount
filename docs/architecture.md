@@ -78,21 +78,24 @@ Dependency direction is strictly downward: `ui` → `app` → (`acquisition`, `a
 
 Implementations: `DahengCamera` (gxipy), `SimCamera` (returns synthetic plates from `tests/data/synth`, including known ground-truth colony positions, or replays stored TIFFs).
 
-`ControllerInterface`
-- `set_lights(back=0..1, dark=0..1, r=0..1, g=0..1, b=0..1, w=0..1)` (PWM levels; firmware may only support on/off for some channels, driver clamps)
-- `flip(side: "light"|"black")`, `flip_test()`
-- `drawer_state() -> "open"|"closed"`
-- `on_drawer(callback)` event from the Hall sensor
+`ControllerInterface` (mirrors firmware 1.0, see §7; the firmware owns the flip/light interlocks)
+- `set_mode(mode: "OFF"|"BL"|"DF"|"TOP", colours: str = "W")` blocks until the firmware replies `OK` (includes the ~0.7 s flip when the panel has to move)
+- `flip(pos: 0|180)`, `flip_test(n=5)`
+- `status() -> ControllerStatus(mode, flip, drawer)`
+- `on_drawer(callback)` event from the Hall sensor (`EVT DRAWER OPEN/CLOSED`, 50 ms debounce in firmware)
+- `servo_raw(us)`, `set_servo_endpoint(pos, us)` for the service screen only
 - `firmware_version()`
+
+No dimming: the six channels are on/off, so an imaging profile sets brightness through exposure and gain, not light level.
 
 Implementations: `PicoController` (pyserial, line-based text protocol, see §7), `SimController` (scriptable drawer events for tests).
 
-Discovery: camera by Daheng enumeration, controller by scanning COM ports for the firmware's `ID?` reply. Both report a clear error in the UI if absent; the app still starts in simulation mode for development.
+Discovery: camera by Daheng enumeration, controller by scanning COM ports for a reply starting with `CFU-COUNTER` to `ID`. Both report a clear error in the UI if absent; the app still starts in simulation mode for development.
 
 ### 3.2 acquisition
 
-- `ImagingProfile`: name, modes list, per mode: light channels and levels, exposure, gain, flip side, number of frames to average. Stored in the database, referenced by experiments, embedded in every JSON sidecar.
-- `CaptureSequence.run(profile) -> list[Frame]`: for each mode, set lights, flip if needed, wait settle, grab, lights off. Returns frames with timing.
+- `ImagingProfile`: name, ordered list of modes; per mode: firmware mode (`BL`, `DF`, `TOP` + colours), exposure, gain, number of frames to average. Flip side follows from the mode (firmware decides). Stored in the database, referenced by experiments, embedded in every JSON sidecar.
+- `CaptureSequence.run(profile) -> list[Frame]`: for each mode, `MODE …`, wait for `OK`, wait 100 ms for the LEDs, grab, then `MODE OFF` at the end (the sequence recommended in `firmware/command_reference.md`). Modes are ordered to minimise flips (BL first, then DF and TOP). Returns frames with timing.
 - `DrawerTrigger`: subscribes to the controller's drawer event, debounces, waits the settle delay, fires `plate_ready`.
 - `ImageWriter.save(frames, metadata) -> paths`: 16-bit TIFF with deflate compression, one file per mode (`..._R1.tiff` for the primary mode, `..._R1_dark.tiff`, `..._R1_top.tiff` for extra modes), JSON sidecar with full metadata, profile, calibration IDs, software version, checksums.
 
@@ -207,21 +210,27 @@ Persisted after every transition, so closing the app mid-run and reopening resum
 - Analysis exception: image is still saved, plate flagged `analysis_error`, run continues after operator confirms.
 - Everything written to the log with context (experiment, plate, state).
 
-## 7. Controller serial protocol (expected; verify against the firmware in `firmware/`)
+## 7. Controller serial protocol (firmware 1.0, MicroPython, `firmware/main.py`)
 
-Line-based ASCII, 115200 baud, `\n` terminated, one reply line per command, asynchronous event lines prefixed with `EVT`.
+USB CDC serial, any baud, LF-terminated, case-insensitive, one reply line per command. Full reference: `firmware/command_reference.md`.
 
 | Command | Reply | Meaning |
 |---|---|---|
-| `ID?` | `ID colcount-fw x.y` | discovery |
-| `LIGHT <ch> <0-255>` | `OK` | channel BACK, DARK, R, G, B, W |
-| `LIGHTS OFF` | `OK` | all off |
-| `FLIP LIGHT` / `FLIP BLACK` | `OK` after motion | backlight panel side up |
-| `FLIPTEST` | `OK` | 5 cycles |
-| `DRAWER?` | `DRAWER OPEN` / `DRAWER CLOSED` | poll |
-| (event) | `EVT DRAWER OPEN` / `EVT DRAWER CLOSED` | Hall sensor change |
+| `ID` | `CFU-COUNTER revB fw 1.0` | discovery |
+| `MODE OFF` | `OK MODE OFF` | all lights off |
+| `MODE BL` | `OK MODE BL` | flip to 0°, backlight on |
+| `MODE DF` | `OK MODE DF` | flip to 180°, darkfield on |
+| `MODE TOP <RGBW>` | `OK MODE TOP RG` | flip to 180°, top light with the listed colours |
+| `FLIP 0` / `FLIP 180` | `OK FLIP 0` | move panel only (lights off first) |
+| `FLIPTEST [n]` | `OK FLIPTEST 5 cycles` | n cycles |
+| `STATUS` | `STATUS MODE=BL FLIP=0 DRAWER=CLOSED` | poll |
+| `SERVO <µs>`, `SET SERVO0|SERVO180 <µs>` | `OK …` | servo calibration (service screen) |
+| (event) | `EVT DRAWER OPEN` / `EVT DRAWER CLOSED` | Hall sensor, 50 ms debounce |
+| (error) | `ERR …` | unknown command or bad argument |
 
-If the real firmware differs, `PicoController` is the only place to adapt. The protocol spec file and a conformance test (`tests/hil/test_protocol.py`) live next to the firmware.
+Firmware rules the software relies on: one light mode at a time; the panel never moves with lights on; `OK` for a `MODE` command arrives after the flip has completed (blocking `flip_ms`, default 700 ms, stored in `config.json` on the Pico); power-up state is lights off, panel at 0°. The firmware prints its version line on boot, so the driver discards any unsolicited line that is not `EVT …`.
+
+Known firmware quirks to handle in the driver: `FLIP` and `FLIPTEST` block the Pico main loop, so drawer events are delayed during a flip; `MODE` replies take up to 0.8 s; the drawer state is reported only on change, so the driver sends `STATUS` once after connecting. The `firmware/` folder is a copy of the hardware package; changes to the firmware go through the hardware repository and are copied here with a version bump. A conformance test (`tests/hil/test_protocol.py`) runs every command against the Pico.
 
 ## 8. Technology choices
 
@@ -248,8 +257,7 @@ Details, sub-steps and tests: `docs/build_plan.md`.
 
 ## 10. Open points
 
-- Exact firmware command set (copy firmware into `firmware/`, then align §7).
-- Whether the MOSFET boards allow PWM dimming of each channel or only on/off (affects "light level" in profiles).
+- Firmware identifies as "revB fw 1.0" on rev C hardware; pin map is unchanged, so fine, but a version bump to "revC" would avoid confusion.
 - Minimum colony size of interest (assumed 0.3 mm).
 - Spiral plater model and deposition table.
 - Second copy of the data root (outside the app, but the Home screen should show the age of the last backup if a marker file is present).
