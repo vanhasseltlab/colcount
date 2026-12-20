@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.14"
 dynamic = ["version"]
 dependencies = [
     "numpy>=2.0",
+    "scipy>=1.14",
 ]
 
 [project.scripts]
@@ -44,6 +45,10 @@ python_version = "3.12"
 packages = ["colcount"]
 strict = true
 warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["scipy.*", "skimage.*", "cv2.*", "tifffile.*", "serial.*", "gxipy.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
