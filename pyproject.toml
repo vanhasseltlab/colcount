@@ -1,0 +1,54 @@
+[project]
+name = "colcount"
+description = "Colony counter software for the rev C CFU counter"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dynamic = ["version"]
+dependencies = [
+    "numpy>=2.0",
+]
+
+[project.scripts]
+colcount = "colcount.app.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pre-commit>=4.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "colcount/__version__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["colcount"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# firmware/ is a MicroPython copy from the hardware package; it is changed there, not here.
+extend-exclude = ["firmware"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.mypy]
+python_version = "3.12"
+packages = ["colcount"]
+strict = true
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "hardware: needs the real box; skipped unless --hardware is given",
+    "slow: long-running; run in the nightly job",
+]
