@@ -78,7 +78,7 @@ Dependency direction is strictly downward: `ui` → `app` → (`acquisition`, `a
 
 Implementations: `DahengCamera` (gxipy), `SimCamera` (returns synthetic plates from `tests/data/synth`, including known ground-truth colony positions, or replays stored TIFFs).
 
-`ControllerInterface` (mirrors firmware 1.0, see §7; the firmware owns the flip/light interlocks)
+`ControllerInterface` (mirrors firmware 1.1, see §7; the firmware owns the flip/light interlocks)
 - `set_mode(mode: "OFF"|"BL"|"DF"|"TOP", colours: str = "W")` blocks until the firmware replies `OK` (includes the ~0.7 s flip when the panel has to move)
 - `flip(pos: 0|180)`, `flip_test(n=5)`
 - `status() -> ControllerStatus(mode, flip, drawer)`
@@ -210,23 +210,23 @@ Persisted after every transition, so closing the app mid-run and reopening resum
 - Analysis exception: image is still saved, plate flagged `analysis_error`, run continues after operator confirms.
 - Everything written to the log with context (experiment, plate, state).
 
-## 7. Controller serial protocol (firmware 1.0, MicroPython, `firmware/main.py`)
+## 7. Controller serial protocol (firmware 1.1, MicroPython, `firmware/main.py`)
 
 USB CDC serial, any baud, LF-terminated, case-insensitive, one reply line per command. Full reference: `firmware/command_reference.md`.
 
 | Command | Reply | Meaning |
 |---|---|---|
-| `ID` | `CFU-COUNTER revB fw 1.0` | discovery |
+| `ID` | `CFU-COUNTER revC fw 1.1` | discovery |
 | `MODE OFF` | `OK MODE OFF` | all lights off |
 | `MODE BL` | `OK MODE BL` | flip to 0°, backlight on |
 | `MODE DF` | `OK MODE DF` | flip to 180°, darkfield on |
 | `MODE TOP <RGBW>` | `OK MODE TOP RG` | flip to 180°, top light with the listed colours |
-| `FLIP 0` / `FLIP 180` | `OK FLIP 0` | move panel only (lights off first) |
+| `FLIP 0` / `FLIP 180` | `OK FLIP 0` | move panel only (lights off, mode OFF) |
 | `FLIPTEST [n]` | `OK FLIPTEST 5 cycles` | n cycles |
 | `STATUS` | `STATUS MODE=BL FLIP=0 DRAWER=CLOSED` | poll |
 | `SERVO <µs>`, `SET SERVO0|SERVO180 <µs>` | `OK …` | servo calibration (service screen) |
 | (event) | `EVT DRAWER OPEN` / `EVT DRAWER CLOSED` | Hall sensor, 50 ms debounce |
-| (error) | `ERR …` | unknown command or bad argument |
+| (error) | `ERR …` | unknown command, bad or out-of-range argument, line > 128 chars; nothing changes |
 
 Firmware rules the software relies on: one light mode at a time; the panel never moves with lights on; `OK` for a `MODE` command arrives after the flip has completed (blocking `flip_ms`, default 700 ms, stored in `config.json` on the Pico); power-up state is lights off, panel at 0°. The firmware prints its version line on boot, so the driver discards any unsolicited line that is not `EVT …`.
 
@@ -257,7 +257,7 @@ Details, sub-steps and tests: `docs/build_plan.md`.
 
 ## 10. Open points
 
-- Firmware identifies as "revB fw 1.0" on rev C hardware; pin map is unchanged, so fine, but a version bump to "revC" would avoid confusion.
+- Firmware 1.1 identifies as "revC" (was "revB fw 1.0"); the same change is still to be made in the hardware package copy.
 - Minimum colony size of interest (assumed 0.3 mm).
 - Spiral plater model and deposition table.
 - Second copy of the data root (outside the app, but the Home screen should show the age of the last backup if a marker file is present).
