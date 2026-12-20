@@ -478,6 +478,74 @@ class DataStore:
             self._write_experiment_json(spec.experiment)
             self._event(s, "skip", spec.experiment, spec, user, {"reason": spec.skip_reason})
 
+    def reassign_images(self, from_spec_id: int, to_spec_id: int, user: str) -> list[str]:
+        """Move the images of an imaged plate to a pending plate (build plan 5.7).
+
+        For when the wrong plate was in the drawer: files are renamed to the
+        target plate's name, sidecars get the new plate metadata and a history
+        entry with the old name, the source plate becomes pending again.
+        Returns the new file names.
+        """
+        with self.session() as s:
+            src, dst = self._spec(s, from_spec_id), self._spec(s, to_spec_id)
+            if src.experiment_id != dst.experiment_id:
+                raise StoreError("both plates must belong to the same experiment")
+            if src.status != "imaged" or not src.images:
+                raise StoreError(f"plate {src.seq} has no images to reassign")
+            if dst.status != "pending":
+                raise StoreError(f"plate {dst.seq} is not pending")
+            exp = src.experiment
+            stem = naming.plate_stem(
+                exp.project.project_id, exp.experiment_id, dst.drug, dst.concentration_code,
+                dst.time_point_h, dst.dilution_exp, dst.replicate_id,
+            )  # fmt: skip
+            if dst.region:
+                stem += "_" + naming.sanitize_token(dst.region)
+            # Keep captures together: rename per capture time, primary first.
+            captures: dict[str, list[PlateImage]] = {}
+            for img in sorted(src.images, key=lambda i: (iso(i.captured_at), not i.primary, i.id)):
+                captures.setdefault(iso(img.captured_at), []).append(img)
+            moved: list[tuple[str, str]] = []
+            for imgs in captures.values():
+                suffixes = [""] + [MODE_SUFFIX.get(i.mode.split()[0], "x") for i in imgs[1:]]
+                paths = naming.plate_image_paths(
+                    self.root,
+                    exp.operator,
+                    exp.project.project_id,
+                    exp.experiment_id,
+                    stem,
+                    suffixes,
+                )
+                for img, new in zip(imgs, paths, strict=True):
+                    old = self.root / img.path
+                    plate_meta = self._plate_meta(dst)
+                    entry = {"time": iso(now_utc()), "kind": "reassigned", "user": user,
+                             "old_file": old.name, "old_seq": src.seq}  # fmt: skip
+
+                    def change(
+                        sc: dict[str, Any],
+                        plate: dict[str, Any] = plate_meta,
+                        e: dict[str, Any] = entry,
+                        name: str = new.name,
+                    ) -> None:
+                        sc["plate"] = plate
+                        sc["image"]["file"] = name
+                        sc["history"] = [*sc.get("history", []), e]
+
+                    imageio.update_sidecar(old, change)
+                    os.replace(old, new)
+                    os.replace(imageio.sidecar_path(old), imageio.sidecar_path(new))
+                    img.path = new.relative_to(self.root).as_posix()
+                    img.plate_spec = dst
+                    moved.append((old.name, new.name))
+            src.status, dst.status = "pending", "imaged"
+            s.flush()
+            self._write_experiment_json(exp)
+            self._event(s, "reassign", exp, dst, user,
+                        {"from_seq": src.seq, "to_seq": dst.seq,
+                         "files": [{"old": o, "new": n} for o, n in moved]})  # fmt: skip
+            return [n for _, n in moved]
+
     def set_experiment_status(self, experiment_db_id: int, status: str) -> None:
         with self.session() as s:
             exp = s.get(Experiment, experiment_db_id)

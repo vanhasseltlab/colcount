@@ -12,14 +12,42 @@ Software for the DIY CFU counter (rev C): drives the camera and controller, coun
 
 Requires [uv](https://docs.astral.sh/uv/). Python 3.12 is installed by uv if missing.
 
+Each command is on its own line with no inline comments, so it pastes into
+Windows cmd, PowerShell and bash alike.
+
+Set up the environment (creates `.venv` with the locked dependencies):
+
 ```
-uv sync                  # create .venv with the locked dependencies
+uv sync
 uv run colcount --version
-uv run pytest            # unit + simulator tests (no hardware)
-uv run pytest --slow     # include the nightly simulator runs
-uv run pytest --hardware # include hardware-in-the-loop tests (lab PC with the box)
-uv run ruff check . && uv run ruff format --check . && uv run mypy
-uv run pre-commit install  # optional: run the checks on every commit
+```
+
+Unit and simulator tests (no hardware):
+
+```
+uv run pytest
+```
+
+Include the slow nightly simulator runs, or the hardware-in-the-loop tests
+(lab PC with the box connected):
+
+```
+uv run pytest --slow
+uv run pytest --hardware
+```
+
+Lint, format check and type check:
+
+```
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy
+```
+
+Optional: run those checks on every commit:
+
+```
+uv run pre-commit install
 ```
 
 Settings: defaults are in `colcount/app/default_settings.toml`. Put overrides in
