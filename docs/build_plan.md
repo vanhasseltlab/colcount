@@ -27,7 +27,7 @@ Effort column is a rough estimate in working sessions (half days) including test
 | 1.2 | Synthetic plate generator (`tests/data/synth.py`): plate rim, fiducials, scale bar, 0° mark, colonies with given count/size/clustering, noise, vignetting, optional blur; returns ground truth | Deterministic from a seed | Unit: ground-truth count equals requested; regenerate with seed gives identical image | 1.5 |
 | 1.3 | `DahengCamera` via gxipy: open by serial, configure, single grab, stream, clean close | Frames from the real camera | HIL: grab 10 frames; mean intensity scales with exposure; 4× binned stream ≥ 10 fps; reopen after close works | 1.5 |
 | 1.4 | `ControllerInterface` + `SimController`: light state, flip state, scriptable drawer events | Unit-testable protocol parsing | Unit: parse all reply/event lines, including partial lines and noise | 1 |
-| 1.5 | `PicoController` via pyserial: port discovery by `ID?`, command/reply with timeout, event thread, reconnect | Works with the Pico | HIL: every command of §7; drawer event latency < 100 ms; unplug/replug recovers | 1.5 |
+| 1.5 | `PicoController` via pyserial: port discovery by `ID`, command/reply with timeout, event thread, reconnect | Works with the Pico | HIL: every command of §7; drawer event latency < 100 ms; unplug/replug recovers | 1.5 |
 | 1.6 | Device manager: discovers both devices, falls back to simulators with a visible banner | App starts with 0, 1 or 2 devices present | Sim: start with none; HIL: start with both | 0.5 |
 | 1.7 | Service screen (first UI): live view, six light buttons + sliders, FLIP LIGHT/BLACK, FLIPTEST, drawer indicator, raw capture to file | Matches assembly guide Module 6 test | Manual checklist on the box; Sim: all buttons work with simulators | 1.5 |
 

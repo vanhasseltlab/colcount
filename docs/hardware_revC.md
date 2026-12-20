@@ -100,7 +100,7 @@ Pin map:
 | GP6 | Flip servo PWM (MG90S, no position feedback) |
 | GP7 | Hall sensor (drawer closed) |
 
-Firmware 1.0: MicroPython on the Pico 2 (install MicroPython UF2 via BOOTSEL, then save `main.py` with Thonny). Source, install guide and command reference are in `firmware/` of this repository (`main.py`, `README.md`, `command_reference.md`). Wiring diagram: `docs/wiring_diagram.pdf`. Protocol: line-based text over USB CDC, mode-based (`MODE OFF|BL|DF|TOP <RGBW>`, `FLIP 0|180`, `FLIPTEST [n]`, `STATUS`, `SERVO`, `SET SERVO0|SERVO180`), events `EVT DRAWER OPEN/CLOSED`. The firmware enforces one light mode at a time and never moves the panel with lights on. Servo end positions are stored in `config.json` on the Pico (defaults 600 / 2400 µs, flip 700 ms).
+Firmware 1.1: MicroPython on the Pico 2 (install MicroPython UF2 via BOOTSEL, then save `main.py` with Thonny). Source, install guide and command reference are in `firmware/` of this repository (`main.py`, `README.md`, `command_reference.md`). Wiring diagram: `docs/wiring_diagram.pdf`. Protocol: line-based text over USB CDC, mode-based (`MODE OFF|BL|DF|TOP <RGBW>`, `FLIP 0|180`, `FLIPTEST [n]`, `STATUS`, `SERVO`, `SET SERVO0|SERVO180`), events `EVT DRAWER OPEN/CLOSED`. The firmware enforces one light mode at a time and never moves the panel with lights on. Servo end positions are stored in `config.json` on the Pico (defaults 600 / 2400 µs, flip 700 ms).
 
 Other parts in the box: Mean Well GST60A24 24 V adapter (O-22), DC jack (O-24), 2 A slow-blow fuse (O-25), Wago rails (O-27), three dual-channel MOSFET boards (O-18) switching on OUT−, 5 V supply DDR-15G-5 (O-26), Pico USB cable (O-21). Hall sensor is active low with pull-up on GP7.
 
@@ -200,7 +200,7 @@ Acceptance test (build guide Module 6): from the software's service page each li
 | Light modes | firmware modes BL, DF, TOP + any of RGBW; channels on/off, no dimming; one mode at a time | imaging profiles: brightness via exposure and gain |
 | Flip | 0° (light side up) / 180° (black side up), ~0.7 s, blocking; `OK` arrives after the flip; no feedback | capture sequence |
 | Drawer sensor | Hall, active low, closed = plate in position, `EVT DRAWER …` on change, 50 ms debounce | run trigger |
-| Serial | Pico 2 over USB CDC, LF-terminated text, `ID` → `CFU-COUNTER revB fw 1.0` | controller driver, discovery |
+| Serial | Pico 2 over USB CDC, LF-terminated text, `ID` → `CFU-COUNTER revC fw 1.1` | controller driver, discovery |
 | Camera SDK | Daheng Galaxy SDK, Python `gxipy` | camera driver |
 | Minimum colony | ~0.2 mm visible (6 px); 0.3 mm assumed as count threshold | segmentation parameters |
 | Count range | ~10 to ~1000 per plate | TNTC threshold |
