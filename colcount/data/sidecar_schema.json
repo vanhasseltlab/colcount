@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "colcount.sidecar.v1",
+  "title": "colcount image sidecar, schema version 1",
+  "type": "object",
+  "required": ["schema", "schema_version", "software_version", "image", "capture", "experiment", "plate"],
+  "properties": {
+    "schema": {"const": "colcount.sidecar"},
+    "schema_version": {"const": 1},
+    "software_version": {"type": "string", "minLength": 1},
+    "image": {
+      "type": "object",
+      "required": ["file", "mode", "shape", "dtype", "bit_depth", "pixel_sha256"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1},
+        "mode": {"type": "string"},
+        "primary": {"type": "boolean"},
+        "shape": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2},
+        "dtype": {"enum": ["uint16", "uint8"]},
+        "bit_depth": {"type": "integer", "minimum": 1, "maximum": 16},
+        "pixel_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "capture": {
+      "type": "object",
+      "required": ["captured_at", "exposure_us", "gain_db"],
+      "properties": {
+        "captured_at": {"type": "string", "format": "date-time"},
+        "exposure_us": {"type": "number", "exclusiveMinimum": 0},
+        "gain_db": {"type": "number", "minimum": 0},
+        "light": {"type": "string"},
+        "frames_averaged": {"type": "integer", "minimum": 1},
+        "camera": {"type": "object"},
+        "firmware": {"type": "string"},
+        "simulated": {"type": "boolean"}
+      }
+    },
+    "experiment": {
+      "type": "object",
+      "required": ["project_id", "experiment_id", "operator", "count_type"],
+      "properties": {
+        "project_id": {"type": "string", "minLength": 1},
+        "experiment_id": {"type": "string", "minLength": 1},
+        "operator": {"type": "string", "minLength": 1},
+        "species": {"type": "string"},
+        "strain": {"type": "string"},
+        "count_type": {"enum": ["CFU", "PFU"]},
+        "medium": {"type": "string"},
+        "concentration_unit": {"type": "string"},
+        "layout": {"type": "string"}
+      }
+    },
+    "plate": {
+      "type": "object",
+      "required": ["seq", "drug", "concentration", "concentration_code", "time_point_h", "dilution_exp", "volume_ul", "replicate_id"],
+      "properties": {
+        "seq": {"type": "integer", "minimum": 1},
+        "drug": {"type": "string"},
+        "concentration": {"type": "number", "minimum": 0},
+        "concentration_code": {"type": "integer", "minimum": 0},
+        "time_point_h": {"type": "number", "minimum": 0},
+        "dilution_exp": {"type": "integer", "minimum": 0, "maximum": 20},
+        "volume_ul": {"type": "number", "exclusiveMinimum": 0},
+        "replicate_id": {"type": "string", "minLength": 1},
+        "comment": {"type": "string"},
+        "region": {"type": ["string", "null"]}
+      }
+    },
+    "profile": {"type": ["object", "null"]},
+    "calibration": {"type": ["object", "null"]},
+    "drift_warnings": {"type": "array", "items": {"type": "string"}},
+    "analysis": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["region", "algorithm_version", "params_hash", "auto_count", "flags"],
+        "properties": {
+          "region": {"type": "string"},
+          "algorithm_version": {"type": "string"},
+          "params_hash": {"type": "string"},
+          "auto_count": {"type": "integer", "minimum": 0},
+          "flags": {"type": "array", "items": {"type": "string"}},
+          "runtime_s": {"type": "number", "minimum": 0},
+          "created": {"type": "string"}
+        }
+      }
+    },
+    "corrections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["user", "time", "corrected_count"],
+        "properties": {
+          "analysis_index": {"type": "integer", "minimum": 0},
+          "region": {"type": "string"},
+          "user": {"type": "string"},
+          "time": {"type": "string"},
+          "corrected_count": {"type": "integer", "minimum": 0},
+          "override_count": {"type": ["integer", "null"], "minimum": 0},
+          "added_points": {"type": "array"},
+          "removed_points": {"type": "array"},
+          "comment": {"type": "string"}
+        }
+      }
+    },
+    "history": {"type": "array", "items": {"type": "object"}}
+  }
+}
