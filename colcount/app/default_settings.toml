@@ -1,0 +1,40 @@
+# colcount default settings. Do not edit on the lab PC: put overrides in
+# %APPDATA%/colcount/settings.toml (Windows) or ~/.config/colcount/settings.toml.
+# Only the keys you want to change need to be in the override file.
+
+[paths]
+# Root folder for images, the database, exports and logs. Empty = "~/colcount-data".
+data_root = ""
+
+[devices]
+# Serial port of the Pico controller. Empty = discover by sending ID to every port.
+com_port = ""
+# Serial number of the Daheng camera. Empty = first camera found.
+camera_serial = ""
+# Use simulators when a device is missing instead of refusing to start.
+allow_simulation = true
+
+[run]
+# Delay between EVT DRAWER CLOSED and capture, seconds.
+settle_delay_s = 0.5
+# Fraction of plates sampled for review in "random sample + flagged" mode.
+review_sample_fraction = 0.1
+
+[qc]
+# Count above which a plate is flagged TNTC.
+tntc_count = 1000
+# Fraction of the plate area covered by colonies above which a plate is flagged TNTC.
+tntc_coverage = 0.5
+# merged_fraction above which a plate is flagged "merged".
+merged_fraction = 0.2
+# Focus score below this fraction of the calibrated score is flagged "focus".
+focus_fraction = 0.7
+# Fraction of saturated pixels in the plate mask flagged as "exposure".
+saturated_fraction = 0.01
+# Minimum colony diameter counted, mm.
+min_colony_diameter_mm = 0.3
+
+[logging]
+level = "INFO"
+max_bytes = 5_000_000
+backup_count = 10
