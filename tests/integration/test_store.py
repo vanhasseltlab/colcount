@@ -194,3 +194,51 @@ def test_store_rejects_bad_input(store: DataStore) -> None:
         store.save_capture(spec.id, {}, CaptureInfo(1000, 0))
     with pytest.raises(ValueError):
         ExperimentMeta("P", "E", "")
+
+
+# ------------------------------------------------------------- 5.7 reassign
+def test_reassign_renames_logs_and_exports(store: DataStore, tmp_path: Path) -> None:
+    exp_id = run_small_experiment(store)
+    specs = {sp.seq: sp for sp in store.plate_specs(exp_id)}
+    # Plate 5 (two modes) was really plate 8, which is still pending.
+    new_names = store.reassign_images(specs[5].id, specs[8].id, "Bram")
+    assert new_names == [
+        "CH01_EXP02_COL_C1_T10_D4_R1.tiff",
+        "CH01_EXP02_COL_C1_T10_D4_R1_dark.tiff",
+    ]
+    folder = store.root / "Ana" / "CH01" / "EXP02"
+    assert not (folder / "CH01_EXP02_COL_C0_T10_D3_R1.tiff").exists()
+    assert all(
+        (folder / n).exists() and (folder / n).with_suffix(".json").exists() for n in new_names
+    )
+    assert all(verify_image(folder / n) for n in new_names)
+    sc = read_sidecar(folder / "CH01_EXP02_COL_C1_T10_D4_R1.json")
+    assert sc["plate"]["seq"] == 8
+    assert sc["history"][-1]["old_file"] == "CH01_EXP02_COL_C0_T10_D3_R1.tiff"
+    [ev] = store.events("reassign")
+    assert ev.details["files"][0]["old"] == "CH01_EXP02_COL_C0_T10_D3_R1.tiff"
+    rows = {r.seq: r for r in store.export_rows(exp_id)}
+    assert rows[5].status == "pending" and rows[5].auto_count is None
+    assert rows[8].status == "imaged" and rows[8].auto_count == 44
+    assert rows[8].image_file == "CH01_EXP02_COL_C1_T10_D4_R1.tiff"
+    before = store.export_csv(exp_id, tmp_path / "b.csv", FIXED_EXPORT_TIME).read_text("utf-8")
+    root = store.root
+    store.close()
+    rebuilt = DataStore.reindex(root)
+    try:
+        new_id = rebuilt.find_experiment("CH01", "EXP02") or -1
+        assert (
+            rebuilt.export_csv(new_id, tmp_path / "a.csv", FIXED_EXPORT_TIME).read_text("utf-8")
+            == before
+        )
+    finally:
+        rebuilt.close()
+
+
+def test_reassign_rules(store: DataStore) -> None:
+    exp_id = run_small_experiment(store)
+    specs = {sp.seq: sp for sp in store.plate_specs(exp_id)}
+    with pytest.raises(StoreError, match="not pending"):
+        store.reassign_images(specs[1].id, specs[2].id, "Ana")
+    with pytest.raises(StoreError, match="no images"):
+        store.reassign_images(specs[3].id, specs[8].id, "Ana")
