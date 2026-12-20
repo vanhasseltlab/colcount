@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
+
 import pytest
+
+from colcount.devices.sim_camera import SimCamera
+from colcount.devices.sim_controller import SimController
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -18,3 +24,28 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             item.add_marker(skip_hw)
         if "slow" in item.keywords and not config.getoption("--slow"):
             item.add_marker(skip_slow)
+
+
+@pytest.fixture
+def sim_controller() -> Iterator[SimController]:
+    """Open simulated controller with instant flips, drawer open."""
+    ctrl = SimController(flip_time_scale=0.0)
+    ctrl.open()
+    yield ctrl
+    ctrl.close()
+
+
+@pytest.fixture
+def sim_camera(sim_controller: SimController) -> Iterator[SimCamera]:
+    """Open simulated camera following the simulated controller's lights."""
+    cam = SimCamera(light_mode=lambda: sim_controller.light_mode, simulate_timing=False)
+    cam.open()
+    yield cam
+    cam.close()
+
+
+@pytest.fixture
+def tmp_data_root(tmp_path: Path) -> Path:
+    root = tmp_path / "data_root"
+    root.mkdir()
+    return root
