@@ -24,22 +24,45 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy import ndimage
 
-IMAGE_SHAPE = (3036, 4024)  # rows, cols
-FULL_SCALE = 4095  # 12-bit data in a 16-bit container
-NOMINAL_UM_PER_PX = 33.0
+from colcount.calibration.geometry import (
+    FIDUCIAL_DIAMETER_MM,
+    FIDUCIALS_MM,
+    IMAGE_SHAPE,
+    NOMINAL_UM_PER_PX,
+    PLATE_DIAMETER_MM,
+    POCKET_DIAMETER_MM,
+    RIM_WIDTH_MM,
+    SCALE_BAR_LENGTH_MM,
+    SCALE_BAR_MM,
+    SCALE_BAR_WIDTH_MM,
+    ZERO_MARK_MM,
+)
 
-PLATE_DIAMETER_MM = 90.0
-POCKET_DIAMETER_MM = 95.5
-RIM_WIDTH_MM = 1.0
-FIDUCIAL_DIAMETER_MM = 2.0
-#: Fiducial dot centres in the stage frame (mm). An L shape, so orientation is unambiguous.
-FIDUCIALS_MM: tuple[tuple[float, float], ...] = ((-58.0, -40.0), (58.0, -40.0), (-58.0, 40.0))
-SCALE_BAR_LENGTH_MM = 30.0
-SCALE_BAR_WIDTH_MM = 1.0
-#: Scale bar centre line: vertical, right of the pocket.
-SCALE_BAR_MM: tuple[tuple[float, float], tuple[float, float]] = ((60.0, -5.0), (60.0, 25.0))
-#: 0° mark: small radial bar just outside the pocket at 3 o'clock.
-ZERO_MARK_MM: tuple[float, float, float, float] = (49.0, 52.0, -0.75, 0.75)  # x0, x1, y0, y1
+FULL_SCALE = 4095  # 12-bit data in a 16-bit container
+
+__all__ = [
+    "FIDUCIALS_MM",
+    "FIDUCIAL_DIAMETER_MM",
+    "FULL_SCALE",
+    "IMAGE_SHAPE",
+    "MODE_LEVELS",
+    "NOMINAL_UM_PER_PX",
+    "PLATE_DIAMETER_MM",
+    "POCKET_DIAMETER_MM",
+    "RIM_WIDTH_MM",
+    "SCALE_BAR_LENGTH_MM",
+    "SCALE_BAR_MM",
+    "SCALE_BAR_WIDTH_MM",
+    "ZERO_MARK_MM",
+    "GroundTruth",
+    "Levels",
+    "PlateSpec",
+    "SynthImage",
+    "expose",
+    "generate",
+    "generate_scene",
+    "place_colonies",
+]
 
 Mode = Literal["BL", "DF", "TOP", "OFF"]
 Array = NDArray[np.float32]
@@ -102,6 +125,8 @@ class PlateSpec:
     counts_per_electron: float = 0.25
     draw_marks: bool = True
     draw_plate: bool = True
+    #: Extra dark dots (dirt, a stray colony) on the stage: (x_mm, y_mm, diameter_mm).
+    specks_mm: tuple[tuple[float, float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -347,6 +372,8 @@ def generate_scene(spec: PlateSpec) -> tuple[Array, GroundTruth]:
         hw = SCALE_BAR_WIDTH_MM / 2.0
         _paint_rect(img, g, bx0 - hw, bx1 + hw, by0, by1, lv.marks)
         _paint_rect(img, g, *ZERO_MARK_MM, lv.marks)
+    for sx, sy, sd in spec.specks_mm:
+        _paint_disc(img, g, sx, sy, sd / 2.0, lv.marks)
 
     if spec.vignetting:
         rows, cols = spec.shape
