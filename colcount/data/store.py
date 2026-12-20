@@ -29,14 +29,17 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import tifffile
 from numpy.typing import NDArray
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from colcount.calibration.record import CalibrationRecord
 from colcount.data import imageio, naming, users
 from colcount.data.db import DB_FILENAME, Database
 from colcount.data.export import ExportHeader, ExportRow, format_export
 from colcount.data.models import (
+    Calibration,
     Correction,
     Count,
     Event,
@@ -53,6 +56,7 @@ log = logging.getLogger(__name__)
 
 EXPERIMENT_FILE = "experiment.json"
 EVENTS_FILE = "events.jsonl"
+CALIBRATION_DIR = "calibrations"
 EXPERIMENT_SCHEMA = "colcount.experiment"
 EXPERIMENT_SCHEMA_VERSION = 1
 
@@ -579,6 +583,82 @@ class DataStore:
             s.flush()
             return corr.id
 
+    # ------------------------------------------------------- calibration
+    def save_flat_field(
+        self, stamp: str, mode: str, dark: NDArray[Any], gain: NDArray[np.float32]
+    ) -> dict[str, str]:
+        """Store a dark frame and gain map; returns paths relative to the data root."""
+        folder = self.root / CALIBRATION_DIR / naming.sanitize_token(stamp)
+        folder.mkdir(parents=True, exist_ok=True)
+        token = naming.sanitize_token(mode)
+        paths = {"dark": folder / f"{token}_dark.tiff", "gain": folder / f"{token}_gain.tiff"}
+        tifffile.imwrite(paths["dark"], np.asarray(dark), compression="zlib")
+        tifffile.imwrite(paths["gain"], np.asarray(gain, dtype=np.float32), compression="zlib")
+        return {k: p.relative_to(self.root).as_posix() for k, p in paths.items()}
+
+    def load_flat_field(
+        self, record: CalibrationRecord, mode: str
+    ) -> tuple[NDArray[Any], NDArray[np.float32]] | None:
+        entry = record.flat_fields.get(mode)
+        if not entry:
+            return None
+        dark = tifffile.imread(self.root / entry["dark"])
+        gain = tifffile.imread(self.root / entry["gain"]).astype(np.float32)
+        return dark, gain
+
+    def save_calibration(self, record: CalibrationRecord) -> CalibrationRecord:
+        """Store a calibration (file first, then index); returns it with its id."""
+        folder = self.root / CALIBRATION_DIR
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = record.created.astimezone(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+        path = folder / f"cal_{stamp}.json"
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(record.to_dict(), indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+        with self.session() as s:
+            row = self._insert_calibration(s, record)
+            self._event(s, "calibration", details={"file": path.name, **record.summary(),
+                                                   "id": row.id})  # fmt: skip
+            return CalibrationRecord.from_dict(record.to_dict(), db_id=row.id)
+
+    @staticmethod
+    def _insert_calibration(s: Session, record: CalibrationRecord) -> Calibration:
+        row = Calibration(
+            device_id=record.device_id,
+            created=record.created,
+            um_per_px=record.um_per_px,
+            fiducials=[list(p) for p in record.fiducials_px],
+            focus_reference=record.focus_reference,
+            flat_fields={k: dict(v) for k, v in record.flat_fields.items()},
+        )
+        s.add(row)
+        s.flush()
+        return row
+
+    def calibrations(self, device_id: str | None = None) -> list[CalibrationRecord]:
+        """Calibration history, newest first."""
+        with self.session() as s:
+            q = select(Calibration).order_by(Calibration.created.desc(), Calibration.id.desc())
+            if device_id is not None:
+                q = q.where(Calibration.device_id == device_id)
+            return [self._record(c) for c in s.scalars(q)]
+
+    def latest_calibration(self, device_id: str | None = None) -> CalibrationRecord | None:
+        history = self.calibrations(device_id)
+        return history[0] if history else None
+
+    @staticmethod
+    def _record(c: Calibration) -> CalibrationRecord:
+        return CalibrationRecord(
+            device_id=c.device_id,
+            um_per_px=c.um_per_px,
+            fiducials_px=tuple((float(x), float(y)) for x, y in c.fiducials),
+            focus_reference=c.focus_reference,
+            flat_fields=c.flat_fields,
+            created=c.created if c.created.tzinfo else c.created.replace(tzinfo=UTC),
+            db_id=c.id,
+        )
+
     # ------------------------------------------------------------ export
     def export_rows(self, experiment_db_id: int) -> list[ExportRow]:
         rows: list[ExportRow] = []
@@ -716,6 +796,13 @@ class DataStore:
                 exp.folder = path.parent.relative_to(self.root).as_posix()
                 keys[(meta.project_id, meta.experiment_id)] = exp.id
                 self._load_images(s, exp, path.parent)
+            for cal_path in sorted((self.root / CALIBRATION_DIR).glob("cal_*.json")):
+                try:
+                    record = CalibrationRecord.from_dict(json.loads(cal_path.read_text("utf-8")))
+                except (ValueError, KeyError) as exc:
+                    log.warning("reindex: skipping %s: %s", cal_path, exc)
+                    continue
+                self._insert_calibration(s, record)
             log.info("reindex: %d experiments", len(keys))
             self._replay_events(s, keys)
 
