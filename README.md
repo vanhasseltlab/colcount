@@ -37,6 +37,20 @@ Full screen, as on the lab PC:
 uv run colcount gui --fullscreen
 ```
 
+Check an installation: settings, data root, database, devices and a synthetic
+plate, one line per check. This is what the update script runs last.
+
+```
+uv run colcount selftest
+```
+
+Other commands: `colcount upgrade-db` migrates the database in place,
+`colcount backup-db` copies it aside, and `colcount reindex` rebuilds it from
+the image and experiment files (only when you mean to). On the lab PC,
+`scripts/update.ps1` updates and `scripts/install_shortcut.ps1` puts the
+shortcuts on the desktop; `docs/manual.md` is the operator manual, and
+`scripts/make_screenshots.py` refreshes its screenshots.
+
 Unit and simulator tests (no hardware):
 
 ```

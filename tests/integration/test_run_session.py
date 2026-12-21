@@ -59,13 +59,13 @@ def test_inline_run_with_blocked_plate_and_live_view(rig) -> None:  # type: igno
     live.start()
     s = session(store, devices, exp, live=live)
     try:
-        assert s.wait_idle(until=lambda: s.rc.state == S.READY)
+        assert s.wait_idle(60, until=lambda: s.rc.state == S.READY)
         put_plate(devices, synth.PlateSpec(n_colonies=60, seed=1))
         assert s.wait_idle(60, until=lambda: s.rc.snap.seq == 2)
         put_plate(devices, synth.PlateSpec(n_colonies=0, draw_plate=False, seed=2))
         assert s.wait_idle(60, until=lambda: s.rc.state == S.BLOCKED)
         s.skip("no plate")
-        assert s.wait_idle(until=lambda: s.rc.snap.seq == 3)
+        assert s.wait_idle(60, until=lambda: s.rc.snap.seq == 3)
         s.capture_now()  # manual trigger, same synthetic scene as before: still no plate
         assert s.wait_idle(60, until=lambda: s.rc.state == S.BLOCKED)
         devices.camera.set_plate(synth.PlateSpec(n_colonies=40, seed=3))  # type: ignore[attr-defined]
@@ -74,7 +74,11 @@ def test_inline_run_with_blocked_plate_and_live_view(rig) -> None:  # type: igno
         up = s.drain()
         assert up.drawer == ["CLOSED", "OPEN", "CLOSED"]  # the drawer starts open
         assert len(up.results) == 4 and not up.errors
-        assert {snap.state for snap in up.snapshots} >= {S.READY, S.CAPTURING, S.BLOCKED, S.DONE}
+        # Every change is pushed to the screen. READY is left out: the run is
+        # already in it when the session starts, so there is no change to see.
+        states = {snap.state for snap in up.snapshots}
+        assert states >= {S.CAPTURING, S.BLOCKED, S.DONE}
+        assert up.snapshots[-1].state == S.DONE
         assert live.running and live.latest()[1] is not None
     finally:
         s.stop()

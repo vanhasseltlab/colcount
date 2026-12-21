@@ -69,7 +69,8 @@ def test_setup_to_run_to_review_to_export(qtbot: QtBot, ctx: AppContext) -> None
     # colony count (that used to put an empty plate in).
     run.sim_btn.click()
     qtbot.waitUntil(lambda: run.snap.state == S.DONE, timeout=60_000)
-    assert "0 colonies" not in run.count_label.text()
+    counted = int(run.count_label.text().split(":")[1].split()[0])
+    assert counted > 0  # the button used to hand the plate a count of 0
     assert run.progress.value() == 2
     assert "done" in run.next_label.text().lower()
 
