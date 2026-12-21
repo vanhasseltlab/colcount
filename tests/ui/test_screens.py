@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import tifffile
+from PySide6.QtWidgets import QPushButton
 from pytestqt.qtbot import QtBot
 
 from colcount.app.context import AppContext
@@ -64,8 +65,11 @@ def test_setup_to_run_to_review_to_export(qtbot: QtBot, ctx: AppContext) -> None
     qtbot.waitUntil(lambda: run.snap.seq == 2 and run.snap.state == S.READY, timeout=60_000)
     assert run.count_label.text() == "Last plate: 50 colonies"
     assert run.result_view.marker_count() == 50
-    run.simulate_plate(40)
+    # The button itself: Qt sends clicked(bool), which must not become the
+    # colony count (that used to put an empty plate in).
+    run.sim_btn.click()
     qtbot.waitUntil(lambda: run.snap.state == S.DONE, timeout=60_000)
+    assert "0 colonies" not in run.count_label.text()
     assert run.progress.value() == 2
     assert "done" in run.next_label.text().lower()
 
@@ -228,7 +232,12 @@ def test_region_editor_screen(qtbot: QtBot, ctx: AppContext) -> None:
     w = window(qtbot, ctx)
     screen = w.show_screen("regions", experiment_db_id=exp)
     assert isinstance(screen, RegionScreen)
-    screen.load_and_fit()
+    # Press the real button: Qt sends clicked(bool), which must not be taken
+    # for a layout (that used to raise inside the fit).
+    button = next(
+        b for b in screen.findChildren(QPushButton) if b.text().startswith("Load image and fit")
+    )
+    button.click()
     assert screen.editor is not None
     assert screen.view.marker_count() == 24
     name, x, y, _r = screen.editor.circles_px()[0]
@@ -236,6 +245,10 @@ def test_region_editor_screen(qtbot: QtBot, ctx: AppContext) -> None:
     assert screen.editor.selected == name
     screen.move_spot(1.0, 0.0)
     screen.resize_spot(1.0)
+    # 0 is a real dilution exponent, not "use the plate's"
+    screen.dilution.setValue(0)
+    screen._apply_spot()
+    assert {sp.name: sp for sp in screen.editor.layout.spots()}[name].dilution_exp == 0
     screen.save_template("my grid")
     screen.save_for_experiment()
     saved = GridLayout.from_dict(store.layout_definition(exp) or {})

@@ -4,9 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from colcount.analysis.layouts import GRID_TEMPLATES, GridLayout, Spot, layout_from_dict
+from colcount.analysis.layouts import (
+    GRID_TEMPLATES,
+    GridLayout,
+    Spot,
+    detect_grid,
+    layout_from_dict,
+)
 from colcount.app.region_editor import SPIRAL_TEMPLATES, LayoutLibrary, RegionEditor
 
 UM = 33.0
@@ -90,3 +97,11 @@ def test_layout_library(tmp_path: Path) -> None:
     assert "mine" in lib.names() and LayoutLibrary(tmp_path).get("mine") == g
     with pytest.raises(ValueError, match="new name"):
         lib.save(GRID_TEMPLATES["3 x 3 spots (20 mm)"])
+
+
+def test_detect_grid_leaves_a_blank_plate_where_it_is() -> None:
+    """No signal means no evidence: the layout must not drift to a corner."""
+    g = GRID_TEMPLATES["3 x 3 spots (20 mm)"]
+    blank = np.zeros((600, 800), np.float32)
+    fitted = detect_grid(blank, g, (400.0, 300.0), 50.0)
+    assert fitted == g

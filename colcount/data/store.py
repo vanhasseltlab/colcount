@@ -788,6 +788,7 @@ class DataStore:
             um_per_px=record.um_per_px,
             fiducials=[list(p) for p in record.fiducials_px],
             focus_reference=record.focus_reference,
+            focus_version=record.focus_version,
             flat_fields={k: dict(v) for k, v in record.flat_fields.items()},
         )
         s.add(row)
@@ -813,6 +814,7 @@ class DataStore:
             um_per_px=c.um_per_px,
             fiducials_px=tuple((float(x), float(y)) for x, y in c.fiducials),
             focus_reference=c.focus_reference,
+            focus_version=c.focus_version,
             flat_fields=c.flat_fields,
             created=c.created if c.created.tzinfo else c.created.replace(tzinfo=UTC),
             db_id=c.id,

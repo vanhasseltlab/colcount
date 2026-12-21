@@ -12,11 +12,12 @@ import csv
 import io
 import statistics
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from colcount.data.export import ExportRow
 from colcount.data.store import DataStore, iso, now_utc
 
 #: Accepted column names in the manual sheet, lower case.
@@ -109,16 +110,55 @@ def parse_manual_counts(text: str) -> list[ManualRow]:
     return out
 
 
+def combine_regions(rows: Sequence[ExportRow]) -> ExportRow:
+    """Add a plate's regions up, so a whole-plate manual count has something to meet.
+
+    A spot or spiral plate exports one row per region; the person counting it by
+    eye writes down one number for the dish. The combined row carries the sums
+    and every flag seen on the plate.
+    """
+    if len(rows) == 1:
+        return rows[0]
+    missing = [r.region for r in rows if r.final_count is None]
+    if missing:
+        raise ValidationError(f"plate {rows[0].seq}: no count for region(s) {', '.join(missing)}")
+    auto = sum(r.auto_count or 0 for r in rows)
+    corrected = (
+        sum(r.final_count or 0 for r in rows)
+        if any(r.corrected_count is not None for r in rows)
+        else None
+    )
+    flags = tuple(dict.fromkeys(f for r in rows for f in r.flags))
+    return replace(
+        rows[0],
+        region=f"all {len(rows)} regions",
+        auto_count=auto,
+        corrected_count=corrected,
+        flags=flags,
+        volume_ul_region=None,
+        sample="",
+    )
+
+
 def match(store: DataStore, experiment_db_id: int, manual: Iterable[ManualRow]) -> list[MatchedRow]:
-    """Match manual rows to the experiment's plates; raises on a row that matches none."""
+    """Match manual rows to the experiment's plates; raises on a row that matches none.
+
+    A plate with regions (spots, spiral sectors) is matched as the sum of its
+    regions, because the manual sheet holds one count per plate.
+    """
     export = store.export_rows(experiment_db_id)
-    by_file = {r.image_file: r for r in export if r.image_file}
-    by_seq = {r.seq: r for r in export if r.region in ("plate", "spots")}
+    by_file: dict[str, list[ExportRow]] = {}
+    by_seq: dict[int, list[ExportRow]] = {}
+    for r in export:
+        if r.image_file:
+            by_file.setdefault(r.image_file, []).append(r)
+        by_seq.setdefault(r.seq, []).append(r)
     out: list[MatchedRow] = []
     for m in manual:
-        row = by_file.get(m.image_file) or (by_seq.get(m.seq) if m.seq is not None else None)
-        if row is None:
+        found = by_file.get(m.image_file) or (by_seq.get(m.seq) if m.seq is not None else None)
+        if not found:
             raise ValidationError(f"no plate for {m.image_file or f'seq {m.seq}'}")
+        row = combine_regions(found)
         if row.final_count is None:
             raise ValidationError(f"plate {row.seq} has no count yet")
         for counter, count in ((m.counter_1, m.count_1), (m.counter_2, m.count_2)):

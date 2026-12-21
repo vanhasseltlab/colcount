@@ -78,3 +78,19 @@ def test_readable_with_comment_skipping() -> None:
     assert records[1]["final_count"] == "9"
     assert records[2]["cfu_per_ml"] == ""
     assert records[3]["comment"] == 'said "hi", twice'
+
+
+def test_spiral_titre_uses_the_plate_dilution() -> None:
+    """A spiral sector's titre is per ml of the original sample, dilution included."""
+    header, rows = example()
+    sector = ExportRow(
+        seq=5, dilution_exp=3, status="imaged", auto_count=40, image_file="e.tiff",
+        drug="COL", concentration=2.0, concentration_code=1, time_point_h=10.0,
+        volume_ul=100.0, replicate_id="1", region="R1S1", volume_ul_region=20.0,
+    )  # fmt: skip
+    text = format_export(header, [*rows, sector])
+    assert "final_count * 10^dilution_exp * 1000 / region_volume_ul" in text
+    expected = titre_per_ml(40, 3, 20.0)
+    assert expected is not None
+    line = next(ln for ln in text.splitlines() if ln.startswith("CH01,") and ",R1S1," in ln)
+    assert float(line.split(",")[-4]) == pytest.approx(expected)

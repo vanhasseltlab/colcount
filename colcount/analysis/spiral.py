@@ -128,8 +128,12 @@ class SpiralLayout:
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> SpiralLayout:
         kw = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
-        kw["ring_edges_mm"] = tuple(kw.get("ring_edges_mm", ()))
-        kw["table_ul"] = tuple((float(r), float(v)) for r, v in kw.get("table_ul", ()))
+        # Keys that are absent keep the dataclass default, so a hand-written or
+        # older layouts.json still loads.
+        if "ring_edges_mm" in kw:
+            kw["ring_edges_mm"] = tuple(float(r) for r in kw["ring_edges_mm"])
+        if "table_ul" in kw:
+            kw["table_ul"] = tuple((float(r), float(v)) for r, v in kw["table_ul"])
         return cls(**kw)
 
 

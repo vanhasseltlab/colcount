@@ -16,6 +16,11 @@ from colcount.calibration.geometry import FIDUCIALS_MM, SCALE_BAR_MM
 
 Roi = tuple[slice, slice]
 
+#: Bumped whenever :func:`focus_score` changes, so a stored ``focus_reference``
+#: from an older version is not compared with a score from this one.
+#: 1: raw Laplacian variance. 2: divided by the squared mean level.
+FOCUS_SCORE_VERSION = 2
+
 
 def focus_score(img: NDArray[np.generic], roi: Roi | None = None) -> float:
     region = np.asarray(img if roi is None else img[roi], dtype=np.float32)

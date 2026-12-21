@@ -103,7 +103,10 @@ def format_export(header: ExportHeader, rows: Iterable[ExportRow]) -> str:
         ("imaging_profile", header.profile or "none"),
         ("calibration", header.calibration or "none"),
         ("titre_formula", f"{titre_col} = final_count * 10^dilution_exp * 1000 / volume_ul"),
-        ("titre_formula_spiral", f"{titre_col} = final_count * 1000 / region_volume_ul"),
+        (
+            "titre_formula_spiral",
+            f"{titre_col} = final_count * 10^dilution_exp * 1000 / region_volume_ul",
+        ),
         *header.extra.items(),
     ]
     for k, v in lines:
@@ -119,8 +122,8 @@ def format_export(header: ExportHeader, rows: Iterable[ExportRow]) -> str:
     )  # fmt: skip
     meta = [str(exp.get(c, "")) for c in METADATA_COLUMNS]
     for r in rows:
-        if r.volume_ul_region is not None:  # spiral: the sector's own volume, no dilution
-            titre = titre_per_ml(r.final_count, 0, r.volume_ul_region)
+        if r.volume_ul_region is not None:  # spiral: the sector's own deposited volume
+            titre = titre_per_ml(r.final_count, r.dilution_exp, r.volume_ul_region)
         else:
             titre = titre_per_ml(r.final_count, r.dilution_exp, r.volume_ul)
         w.writerow(

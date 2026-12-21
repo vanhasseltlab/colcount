@@ -162,8 +162,9 @@ def analyze(
                 if w.kind != "focus":
                     drift.append(str(w))
             # The reference is a backlight frame: other modes light the marks differently.
-            if calibration.focus_reference and mode.split()[0].upper() == "BL":
-                focus_ratio = geo.focus / calibration.focus_reference
+            reference = calibration.comparable_focus
+            if reference and mode.split()[0].upper() == "BL":
+                focus_ratio = geo.focus / reference
         except CalibrationError as exc:
             drift.append(f"fiducials_missing: {exc}")
     t = lap("calibration_check", t)
@@ -224,7 +225,11 @@ def analyze(
             try:
                 zero = find_zero_angle(image, plate.center, um)
             except SpiralError as exc:
+                # qc_flags has already run, so flag it here: without the mark
+                # every sector is rotated by the true stage angle.
                 drift.append(f"zero_mark_missing: {exc}")
+                if "drift" not in flags:
+                    flags.append("drift")
         for sc in count_spiral(colonies, layout, plate.center, um, zero):
             regions.append({
                 "name": sc.name, "count": sc.count, "r_inner_mm": sc.r_inner_mm,

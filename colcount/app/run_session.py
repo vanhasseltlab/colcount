@@ -127,7 +127,7 @@ class RunSession:
             try:
                 name, args, kwargs = self._commands.get(timeout=0.05)
             except queue.Empty:
-                self._poll_worker()
+                self._poll_safely()
                 continue
             try:
                 getattr(self.rc, name)(*args, **kwargs)
@@ -135,13 +135,25 @@ class RunSession:
                 log.exception("run command %s failed", name)
                 with self._out_lock:
                     self._update.errors.append(f"{name}: {exc}")
+            self._poll_safely()
+
+    def _poll_safely(self) -> None:
+        """Polling must not kill the run thread either: a failed job is reported."""
+        try:
             self._poll_worker()
+        except Exception as exc:
+            log.exception("polling the analysis worker failed")
+            with self._out_lock:
+                self._update.errors.append(f"analysis: {exc}")
 
     def _poll_worker(self) -> None:
         if self.worker is None:
             return
         for jr in self.worker.poll():
-            path = self._paths.pop(jr.job.job_id)
+            path = self._paths.pop(jr.job.job_id, None)
+            if path is None:  # a job from a superseded run
+                log.warning("analysis result for unknown job %s", jr.job.job_id)
+                continue
             if self.rc.state != RunState.ANALYSING:
                 continue  # a retake or restart superseded this job
             if jr.result is None:

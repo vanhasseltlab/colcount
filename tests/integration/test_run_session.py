@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -118,3 +119,29 @@ def test_worker_process_and_resume(rig) -> None:  # type: ignore[no-untyped-def]
     finally:
         worker.close()
     assert [r.auto_count for r in store.export_rows(exp)][:2] == [25, 35]
+
+
+def test_worker_failure_does_not_kill_the_run_thread(rig) -> None:  # type: ignore[no-untyped-def]
+    """A broken poll is reported as an error; the thread stays alive."""
+    store, devices, exp = rig
+
+    class BrokenWorker:
+        def poll(self) -> list[object]:
+            raise RuntimeError("worker pipe closed")
+
+        def close(self) -> None:
+            pass
+
+    s = session(store, devices, exp, worker=BrokenWorker())
+    try:
+        errors: list[str] = []
+        deadline = time.monotonic() + 10.0
+        while not errors and time.monotonic() < deadline:
+            errors = s.drain().errors
+            time.sleep(0.02)
+        assert any("worker pipe closed" in e for e in errors)
+        assert s._thread.is_alive()  # the thread kept running after the failure
+        s.post("skip", "no plate")  # and still answers commands
+        assert s.wait_idle(10.0)
+    finally:
+        s.stop()

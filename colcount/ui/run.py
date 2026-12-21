@@ -118,7 +118,7 @@ class RunScreen(Screen):
         extra.addWidget(self.reassign_btn)
         self.sim_btn = QPushButton("Simulate: put a plate in [Space]")
         self.sim_btn.setShortcut("Space")
-        self.sim_btn.clicked.connect(self.simulate_plate)
+        self.sim_btn.clicked.connect(lambda _checked=False: self.simulate_plate())
         extra.addWidget(self.sim_btn)
         extra.addStretch(1)
         root.addLayout(extra)

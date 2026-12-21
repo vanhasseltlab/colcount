@@ -224,3 +224,45 @@ def test_training_set_export(tmp_data_root: Path, tmp_path: Path) -> None:
         assert all(len(data["annotations"]) == 3 * len(data["images"]) for _ in [0])
     assert total == 6
     assert len((out / "images.txt").read_text("utf-8").strip().splitlines()) == 6
+
+
+# ------------------------------------------- review of the step 6-9 stack
+def test_missing_zero_mark_flags_drift() -> None:
+    """Without the 0° mark every sector is rotated: the plate must be flagged."""
+    plain = synth.generate(spec=synth.PlateSpec(n_colonies=60, draw_marks=False, seed=5)).image
+    result = analyze(plain, "BL", layout=LAYOUT)
+    assert "drift" in result.flags
+    assert any("zero_mark_missing" in w for w in result.drift_warnings)
+
+
+def test_spiral_layout_from_partial_dict() -> None:
+    """A layouts.json written by hand, without the ring table, still loads."""
+    layout = SpiralLayout.from_dict({"name": "hand written", "kind": "spiral"})
+    assert layout.name == "hand written"
+    assert len(layout.ring_edges_mm) >= 2 and layout.table_ul
+
+
+def test_manual_count_matches_the_whole_spot_plate(tmp_data_root: Path) -> None:
+    """A spot plate exports one row per spot; the manual sheet holds one number."""
+    store = DataStore(tmp_data_root)
+    try:
+        rows = number_rows([PlateRow("strain A", 0.0, 0.0, 0, volume_ul=50.0)])
+        exp = store.create_experiment(
+            ExperimentMeta("P", "SPIR2", "Ana", layout="spiral"), rows, layout=LAYOUT.to_dict()
+        )
+        spec = store.plate_specs(exp)[0]
+        img = spiral_image()
+        ids = store.save_capture(spec.id, {"BL": np.asarray(img)}, CaptureInfo(5000, 0))
+        result = analyze(img, "BL", layout=LAYOUT)
+        total = 0
+        for reg in result.regions:
+            total += reg["count"]
+            store.record_count(ids[0], reg["count"], [], "classical-1.0", "h",
+                               region=reg["name"], colonies=reg["colonies"])  # fmt: skip
+        matched = match(store, exp, parse_manual_counts(f"seq,count_1\n1,{total}\n"))
+        assert len(matched) == 1
+        assert matched[0].auto_count == total and matched[0].final_count == total
+        assert "regions" in matched[0].region
+        assert agreement(matched).max_relative_difference == pytest.approx(0.0)
+    finally:
+        store.close()

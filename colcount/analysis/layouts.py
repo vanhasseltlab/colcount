@@ -174,7 +174,9 @@ def detect_grid(
     disc = (dx * dx + dy * dy <= r * r).astype(np.float32)
     density = ndimage.convolve(small, disc, mode="constant")
     spots = layout.spots()
-    best, best_score = (0.0, 0.0), -1.0
+    # Start from no shift, and on a tie keep the smallest shift: a blank or
+    # uniform plate scores 0 everywhere and must not be translated at all.
+    best, best_score = (0.0, 0.0), -math.inf
     n = round(search_mm / step_mm)
     for iy in range(-n, n + 1):
         for ix in range(-n, n + 1):
@@ -185,8 +187,9 @@ def detect_grid(
                 py = round(cy + (s.y_mm + sy) * k)
                 if 0 <= py < rows and 0 <= px < cols:
                     score += float(density[py, px])
-            if score > best_score + 1e-6:
-                best, best_score = (sx, sy), score
+            closer = sx * sx + sy * sy < best[0] ** 2 + best[1] ** 2
+            if score > best_score + 1e-6 or (abs(score - best_score) <= 1e-6 and closer):
+                best, best_score = (sx, sy), max(score, best_score)
     return layout.shifted(*best)
 
 
