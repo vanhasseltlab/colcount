@@ -6,6 +6,7 @@ Software for the DIY CFU counter (rev C): drives the camera and controller, coun
 - `docs/build_plan.md`: step-by-step build plan with a test per sub-step.
 - `docs/hardware_revC.md`: technical reference of the rev C hardware (specs, wiring, pin map, decisions, facts the software depends on).
 - `docs/wiring_diagram.pdf`: controller box wiring.
+- `docs/future_ideas.md`: ideas for later versions and what release 1 does now to keep them cheap.
 - `firmware/`: Pico 2 MicroPython firmware 1.1, install guide and command reference (copied from the hardware package).
 
 ## Development
