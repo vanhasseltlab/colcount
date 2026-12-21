@@ -1,6 +1,6 @@
-# Future ideas (not planned, not scheduled)
+# Future ideas: for future implementation
 
-Collected from discussions. Each has a note on what release 1 should do now so the idea stays cheap later.
+> Status: **not planned, not scheduled, not part of any current release.** Ideas collected from discussions (21 Dec 2026) for a later version. Each has a note on what the current code should do now so the idea stays cheap later; those notes are suggestions, to be checked against the implementation.
 
 ## 1. Image first, count later; re-count a whole experiment
 Image a batch now, review/count later; or re-run an experiment folder with other parameters or an ML model and compare counts side by side.
