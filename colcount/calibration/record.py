@@ -10,6 +10,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from colcount.calibration.focus import FOCUS_SCORE_VERSION
+
 RECORD_VERSION = 1
 
 
@@ -19,6 +21,9 @@ class CalibrationRecord:
     um_per_px: float
     fiducials_px: tuple[tuple[float, float], ...]
     focus_reference: float | None = None
+    #: Version of :func:`colcount.calibration.focus.focus_score` that produced
+    #: ``focus_reference``; records written before it existed are version 1.
+    focus_version: int = FOCUS_SCORE_VERSION
     #: Flat-field files per imaging mode, relative to the data root:
     #: ``{"BL": {"dark": ..., "gain": ...}}``.
     flat_fields: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
@@ -34,6 +39,7 @@ class CalibrationRecord:
             "um_per_px": self.um_per_px,
             "fiducials_px": [list(p) for p in self.fiducials_px],
             "focus_reference": self.focus_reference,
+            "focus_version": self.focus_version,
             "flat_fields": {k: dict(v) for k, v in self.flat_fields.items()},
             "created": self.created.astimezone(UTC).isoformat(timespec="microseconds"),
             "notes": self.notes,
@@ -49,11 +55,23 @@ class CalibrationRecord:
             um_per_px=float(data["um_per_px"]),
             fiducials_px=tuple((float(x), float(y)) for x, y in data["fiducials_px"]),
             focus_reference=data.get("focus_reference"),
+            focus_version=int(data.get("focus_version", 1)),
             flat_fields=data.get("flat_fields", {}),
             created=created if created.tzinfo else created.replace(tzinfo=UTC),
             notes=data.get("notes", ""),
             db_id=db_id,
         )
+
+    @property
+    def comparable_focus(self) -> float | None:
+        """The focus reference, but only when this version's scores can meet it.
+
+        An older record holds a score on another scale; comparing the two
+        would flag every plate (or none), so callers skip the check instead.
+        """
+        if self.focus_version != FOCUS_SCORE_VERSION:
+            return None
+        return self.focus_reference
 
     @property
     def fiducials(self) -> NDArray[np.float64]:

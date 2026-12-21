@@ -61,7 +61,7 @@ strict = true
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
-module = ["scipy.*", "skimage.*", "cv2.*", "tifffile.*", "serial.*", "gxipy.*"]
+module = ["scipy.*", "skimage.*", "cv2.*", "tifffile.*", "serial.*", "gxipy.*", "torch.*", "pycocotools.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

@@ -12,8 +12,9 @@ from colcount.calibration.calibrate import calibrate_from_image
 from colcount.calibration.drift import DriftLimits, drift_check, measure_image
 from colcount.calibration.fiducials import CalibrationError, find_fiducials
 from colcount.calibration.flatfield import apply_flat_field, average_frames, flat_field
-from colcount.calibration.focus import focus_score, scale_bar_roi
+from colcount.calibration.focus import FOCUS_SCORE_VERSION, focus_score, scale_bar_roi
 from colcount.calibration.geometry import FIDUCIALS_MM, nominal_px
+from colcount.calibration.record import CalibrationRecord
 from colcount.calibration.scale import measure_scale_bar
 from colcount.calibration.tilt import levelling_indicators, tilt_from_fiducials
 from tests.data.synth import PlateSpec, expose, generate, generate_scene
@@ -208,3 +209,23 @@ def test_small_shift_within_limits(calibration) -> None:  # type: ignore[no-unty
     img = generate(replace(BASE, seed=6, affine=((1.0, 0.0, 2.0), (0.0, 1.0, -2.0)))).image
     assert drift_check(img, calibration, DriftLimits()) == []
     assert measure_image(img, calibration).um_per_px == pytest.approx(33.0, abs=0.1)
+
+
+def test_old_focus_reference_is_not_compared() -> None:
+    """The focus score changed scale: a record from before it must be ignored."""
+    old = CalibrationRecord.from_dict(
+        {
+            "schema": "colcount.calibration",
+            "device_id": "cam1",
+            "um_per_px": 50.0,
+            "fiducials_px": [[1.0, 2.0]],
+            "focus_reference": 1234.5,
+            "created": "2026-01-01T00:00:00+00:00",
+        }
+    )
+    assert old.focus_version == 1 and old.focus_reference == 1234.5
+    assert old.comparable_focus is None
+    fresh = CalibrationRecord("cam1", 50.0, ((1.0, 2.0),), focus_reference=9.0)
+    assert fresh.focus_version == FOCUS_SCORE_VERSION
+    assert fresh.comparable_focus == 9.0
+    assert CalibrationRecord.from_dict(fresh.to_dict()).comparable_focus == 9.0

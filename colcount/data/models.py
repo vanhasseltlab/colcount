@@ -73,6 +73,8 @@ class Calibration(Base):
     um_per_px: Mapped[float] = mapped_column(Float)
     fiducials: Mapped[list[Any]] = mapped_column(default=list)
     focus_reference: Mapped[float | None] = mapped_column(Float, nullable=True)
+    #: Version of the focus score in ``focus_reference`` (see calibration.focus).
+    focus_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     flat_fields: Mapped[dict[str, Any]] = mapped_column(default=dict)
 
 

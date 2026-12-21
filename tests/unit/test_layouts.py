@@ -4,10 +4,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from colcount.analysis.layouts import GRID_TEMPLATES, GridLayout, Spot, layout_from_dict
-from colcount.app.region_editor import LayoutLibrary, RegionEditor
+from colcount.analysis.layouts import (
+    GRID_TEMPLATES,
+    GridLayout,
+    Spot,
+    detect_grid,
+    layout_from_dict,
+)
+from colcount.app.region_editor import SPIRAL_TEMPLATES, LayoutLibrary, RegionEditor
 
 UM = 33.0
 CENTER = (2012.0, 1518.0)
@@ -51,7 +58,9 @@ def test_overrides_shift_and_round_trip() -> None:
     again = GridLayout.from_dict(shifted.to_dict())
     assert again == shifted and again.spots() == shifted.spots()
     assert layout_from_dict(None) is None
-    assert layout_from_dict({"kind": "spiral"}) is None
+    assert layout_from_dict({"kind": "something else"}) is None
+    spiral = SPIRAL_TEMPLATES["spiral, 4 rings x 4 sectors"]
+    assert layout_from_dict(spiral.to_dict()) == spiral
     with pytest.raises(ValueError, match="no spot"):
         g.with_spot(Spot("Z9", 0, 0, 5))
 
@@ -82,9 +91,17 @@ def test_region_editor(tmp_path: Path) -> None:
 
 def test_layout_library(tmp_path: Path) -> None:
     lib = LayoutLibrary(tmp_path)
-    assert lib.names() == list(GRID_TEMPLATES)
+    assert lib.names() == list(GRID_TEMPLATES) + list(SPIRAL_TEMPLATES)
     g = GridLayout("mine", 2, 2)
     lib.save(g)
     assert "mine" in lib.names() and LayoutLibrary(tmp_path).get("mine") == g
     with pytest.raises(ValueError, match="new name"):
         lib.save(GRID_TEMPLATES["3 x 3 spots (20 mm)"])
+
+
+def test_detect_grid_leaves_a_blank_plate_where_it_is() -> None:
+    """No signal means no evidence: the layout must not drift to a corner."""
+    g = GRID_TEMPLATES["3 x 3 spots (20 mm)"]
+    blank = np.zeros((600, 800), np.float32)
+    fitted = detect_grid(blank, g, (400.0, 300.0), 50.0)
+    assert fitted == g

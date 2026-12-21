@@ -62,8 +62,8 @@ def check_image(
     if not ind.all_ok:
         msgs.append("levelling: adjust until all three indicators are green")
     ratio = None
-    if previous is not None and previous.focus_reference:
-        ratio = geo.focus / previous.focus_reference
+    if previous is not None and previous.comparable_focus:
+        ratio = geo.focus / previous.comparable_focus
         if ratio < 0.7:
             msgs.append(f"focus is {ratio:.0%} of the last calibration")
     return CalibrationCheck(

@@ -41,6 +41,7 @@ class ExportRow:
     region: str
     status: str
     sample: str = ""  # spot plates: the spot's sample, if the layout names one
+    volume_ul_region: float | None = None  # spiral: volume deposited in this sector
     skip_reason: str = ""
     auto_count: int | None = None
     corrected_count: int | None = None
@@ -102,6 +103,10 @@ def format_export(header: ExportHeader, rows: Iterable[ExportRow]) -> str:
         ("imaging_profile", header.profile or "none"),
         ("calibration", header.calibration or "none"),
         ("titre_formula", f"{titre_col} = final_count * 10^dilution_exp * 1000 / volume_ul"),
+        (
+            "titre_formula_spiral",
+            f"{titre_col} = final_count * 10^dilution_exp * 1000 / region_volume_ul",
+        ),
         *header.extra.items(),
     ]
     for k, v in lines:
@@ -111,17 +116,21 @@ def format_export(header: ExportHeader, rows: Iterable[ExportRow]) -> str:
     w.writerow(
         [*METADATA_COLUMNS, "seq", "drug", "concentration", "concentration_unit",
          "concentration_code", "time_point_h", "dilution_exp", "volume_ul", "replicate_id",
-         "region", "sample", "status", "skip_reason", "auto_count", "corrected_count",
-         "final_count", "flags", titre_col, "image_file", "reviewed_by", "comment"]
+         "region", "sample", "region_volume_ul", "status", "skip_reason", "auto_count",
+         "corrected_count", "final_count", "flags", titre_col, "image_file", "reviewed_by",
+         "comment"]
     )  # fmt: skip
     meta = [str(exp.get(c, "")) for c in METADATA_COLUMNS]
     for r in rows:
-        titre = titre_per_ml(r.final_count, r.dilution_exp, r.volume_ul)
+        if r.volume_ul_region is not None:  # spiral: the sector's own deposited volume
+            titre = titre_per_ml(r.final_count, r.dilution_exp, r.volume_ul_region)
+        else:
+            titre = titre_per_ml(r.final_count, r.dilution_exp, r.volume_ul)
         w.writerow(
             [*meta, r.seq, r.drug, _num(r.concentration), unit, f"C{r.concentration_code}",
              _num(r.time_point_h), r.dilution_exp, _num(r.volume_ul), r.replicate_id, r.region,
-             r.sample, r.status, r.skip_reason, _num(r.auto_count), _num(r.corrected_count),
-             _num(r.final_count), ";".join(r.flags), _num(titre), r.image_file, r.reviewed_by,
-             r.comment]
+             r.sample, _num(r.volume_ul_region), r.status, r.skip_reason, _num(r.auto_count),
+             _num(r.corrected_count), _num(r.final_count), ";".join(r.flags), _num(titre),
+             r.image_file, r.reviewed_by, r.comment]
         )  # fmt: skip
     return buf.getvalue()

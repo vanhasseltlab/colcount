@@ -44,7 +44,7 @@ class RegionScreen(Screen):
         self.template = QComboBox()
         top.addWidget(self.template)
         load = QPushButton("Load image and fit")
-        load.clicked.connect(self.load_and_fit)
+        load.clicked.connect(lambda _checked=False: self.load_and_fit())
         top.addWidget(load)
         root.addLayout(top)
 
@@ -57,7 +57,9 @@ class RegionScreen(Screen):
         spot_row.addWidget(self.selected)
         spot_row.addWidget(QLabel("dilution 10^-"))
         self.dilution = QSpinBox()
-        self.dilution.setRange(0, 12)
+        # -1 is "use the plate's dilution"; 0 is a real, undiluted spot.
+        self.dilution.setRange(-1, 12)
+        self.dilution.setSpecialValueText("plate default")
         spot_row.addWidget(self.dilution)
         self.sample = QLineEdit()
         self.sample.setPlaceholderText("sample")
@@ -130,9 +132,15 @@ class RegionScreen(Screen):
             self.status.setText("This experiment has no image yet: image one plate first.")
             return
         stored = self.ctx.store.layout_definition(exp)
-        base = layout or (GridLayout.from_dict(stored) if stored else None)
+        base: GridLayout | None = layout
+        if base is None and stored and stored.get("kind", "grid") == "grid":
+            base = GridLayout.from_dict(stored)
         if base is None:
-            base = self.library.get(self.template.currentText())
+            chosen = self.library.get(self.template.currentText())
+            if not isinstance(chosen, GridLayout):
+                self.status.setText("This editor is for spot grids; pick a grid template.")
+                return
+            base = chosen
         image = tifffile.imread(path)
         fitted, center, um = fit_layout(image, base, calibration=self.ctx.calibration())
         self.editor = RegionEditor(fitted, center, um)
@@ -155,7 +163,7 @@ class RegionScreen(Screen):
             self.selected.setText(
                 f"{s.name}: {s.diameter_mm:.1f} mm at ({s.x_mm:+.1f}, {s.y_mm:+.1f}) mm"
             )
-            self.dilution.setValue(s.dilution_exp or 0)
+            self.dilution.setValue(s.dilution_exp if s.dilution_exp is not None else -1)
             self.sample.setText(s.sample)
 
     def _clicked(self, x: float, y: float) -> None:
@@ -177,7 +185,8 @@ class RegionScreen(Screen):
     def _apply_spot(self) -> None:
         if self.editor is None or self.editor.selected is None:
             return
-        self.editor.set_spot(self.dilution.value() or None, self.sample.text())
+        value = self.dilution.value()
+        self.editor.set_spot(value if value >= 0 else None, self.sample.text())
         self._refresh()
 
     def undo(self) -> None:

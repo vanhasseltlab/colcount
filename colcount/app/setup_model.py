@@ -19,6 +19,7 @@ from sqlalchemy import select
 
 from colcount.acquisition.profile import DEFAULT_PROFILES, ImagingProfile
 from colcount.analysis.layouts import GridLayout, layout_from_dict
+from colcount.analysis.spiral import SpiralLayout
 from colcount.data.csv_import import read_plate_table
 from colcount.data.models import Experiment
 from colcount.data.plate_table import (
@@ -75,7 +76,7 @@ class SetupModel:
     rows: list[PlateRow] = field(default_factory=list)
     profile: ImagingProfile = DEFAULT_PROFILES["clear agar"]
     review_mode: str = "flagged"
-    layout: GridLayout | None = None  # None: spread plate
+    layout: GridLayout | SpiralLayout | None = None  # None: spread plate
 
     # -------------------------------------------------------------- build
     @classmethod

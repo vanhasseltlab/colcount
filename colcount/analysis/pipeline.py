@@ -23,7 +23,8 @@ from colcount.analysis.measure import Colony, measure_colonies
 from colcount.analysis.params import ALGORITHM_VERSION, AnalysisParams
 from colcount.analysis.preprocess import polarity_for, preprocess
 from colcount.analysis.qc import QcInputs, exposure_stats, is_unusable, lawn_check, qc_flags
-from colcount.analysis.segment import segment
+from colcount.analysis.segmenter import get_segmenter
+from colcount.analysis.spiral import SpiralError, SpiralLayout, count_spiral, find_zero_angle
 from colcount.calibration.fiducials import CalibrationError, apply_affine, fit_affine
 from colcount.calibration.geometry import FIDUCIALS_MM, NOMINAL_UM_PER_PX
 from colcount.calibration.record import CalibrationRecord
@@ -50,6 +51,7 @@ class AnalysisResult:
     params_hash: str = ""
     params: dict[str, Any] = field(default_factory=dict)
     error: str = ""
+    segmenter: str = "classical: no model configured"
     #: Spot plates: per spot {"name", "count", "x_px", "y_px", "r_px", "colonies"}.
     regions: list[dict[str, Any]] = field(default_factory=list)
     flags_extra: dict[str, Any] = field(default_factory=dict)
@@ -82,6 +84,7 @@ class AnalysisResult:
             "params": self.params,
             "error": self.error,
             "colonies": [c.to_dict() for c in self.colonies],
+            "segmenter": self.segmenter,
             "regions": self.regions,
             "flags_extra": self.flags_extra,
         }
@@ -109,6 +112,7 @@ class AnalysisResult:
             params_hash=d.get("params_hash", ""),
             params=dict(d.get("params", {})),
             error=d.get("error", ""),
+            segmenter=d.get("segmenter", ""),
             regions=list(d.get("regions", [])),
             flags_extra=dict(d.get("flags_extra", {})),
         )
@@ -130,7 +134,7 @@ def analyze(
     params: AnalysisParams | None = None,
     flat_field: tuple[NDArray[np.generic], NDArray[np.float32]] | None = None,
     keep_labels: bool = False,
-    layout: GridLayout | None = None,
+    layout: GridLayout | SpiralLayout | None = None,
     detect_layout: bool = True,
 ) -> AnalysisResult:
     """Count colonies on a plate image; with ``layout``, also per spot (build plan 8.4)."""
@@ -158,8 +162,9 @@ def analyze(
                 if w.kind != "focus":
                     drift.append(str(w))
             # The reference is a backlight frame: other modes light the marks differently.
-            if calibration.focus_reference and mode.split()[0].upper() == "BL":
-                focus_ratio = geo.focus / calibration.focus_reference
+            reference = calibration.comparable_focus
+            if reference and mode.split()[0].upper() == "BL":
+                focus_ratio = geo.focus / reference
         except CalibrationError as exc:
             drift.append(f"fiducials_missing: {exc}")
     t = lap("calibration_check", t)
@@ -193,7 +198,8 @@ def analyze(
     pre = preprocess(crop, mask, polarity_for(mode, count_type), um, params, dark, gain)
     t = lap("preprocess", t)
 
-    seg = segment(pre.signal, mask, pre.noise, um, params)
+    segmenter, segmenter_note = get_segmenter()
+    seg = segmenter.segment(pre.signal, mask, pre.noise, um, params)
     t = lap("segment", t)
 
     colonies = measure_colonies(seg.labels, pre.signal, um)
@@ -213,7 +219,27 @@ def analyze(
         params,
     )
     regions: list[dict[str, Any]] = []
-    if layout is not None:
+    if isinstance(layout, SpiralLayout):
+        zero = 0.0
+        if detect_layout:
+            try:
+                zero = find_zero_angle(image, plate.center, um)
+            except SpiralError as exc:
+                # qc_flags has already run, so flag it here: without the mark
+                # every sector is rotated by the true stage angle.
+                drift.append(f"zero_mark_missing: {exc}")
+                if "drift" not in flags:
+                    flags.append("drift")
+        for sc in count_spiral(colonies, layout, plate.center, um, zero):
+            regions.append({
+                "name": sc.name, "count": sc.count, "r_inner_mm": sc.r_inner_mm,
+                "r_outer_mm": sc.r_outer_mm, "angle_from_deg": round(sc.angle_from_deg + zero, 2),
+                "angle_to_deg": round(sc.angle_to_deg + zero, 2),
+                "volume_ul": round(sc.volume_ul, 4),
+                "colonies": [[round(c.x, 2), round(c.y, 2), round(c.diameter_px, 2)]
+                             for c in sc.colonies],
+            })  # fmt: skip
+    elif layout is not None:
         grid = layout
         if detect_layout:
             grid = detect_grid(pre.signal, layout, local.center, um)
@@ -252,6 +278,7 @@ def analyze(
         drift_warnings=drift,
         timing_s=timing,
         labels=labels,
+        segmenter=segmenter_note,
         regions=regions,
         flags_extra=extra,
         **base,

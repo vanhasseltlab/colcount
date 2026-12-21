@@ -91,13 +91,14 @@ def compare(
             DriftWarning("scale", f"scale {geo.um_per_px:.2f} µm/px is {rel:+.1%} from calibration")
         )
     if (
-        calibration.focus_reference
-        and geo.focus < limits.focus_fraction * calibration.focus_reference
+        calibration.comparable_focus
+        and geo.focus < limits.focus_fraction * calibration.comparable_focus
     ):
         warnings.append(
             DriftWarning(
                 "focus",
-                f"focus {geo.focus / calibration.focus_reference:.0%} of the calibrated score",
+                f"focus {geo.focus / (calibration.comparable_focus or 1.0):.0%}"
+                " of the calibrated score",
             )
         )
     return warnings

@@ -15,13 +15,16 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy import ndimage
 
 from colcount.analysis.measure import Colony
+
+if TYPE_CHECKING:
+    from colcount.analysis.spiral import SpiralLayout
 
 ROW_NAMES = "ABCDEFGHIJKLMNOP"
 
@@ -128,8 +131,16 @@ GRID_TEMPLATES: dict[str, GridLayout] = {
 }
 
 
-def layout_from_dict(d: Mapping[str, Any] | None) -> GridLayout | None:
-    if not d or d.get("kind", "grid") != "grid":
+def layout_from_dict(d: Mapping[str, Any] | None) -> GridLayout | SpiralLayout | None:
+    """A stored layout definition: a spot grid, a spiral, or None for a spread plate."""
+    if not d:
+        return None
+    kind = d.get("kind", "grid")
+    if kind == "spiral":
+        from colcount.analysis.spiral import SpiralLayout
+
+        return SpiralLayout.from_dict(dict(d))
+    if kind != "grid":
         return None
     return GridLayout.from_dict(d)
 
@@ -163,7 +174,9 @@ def detect_grid(
     disc = (dx * dx + dy * dy <= r * r).astype(np.float32)
     density = ndimage.convolve(small, disc, mode="constant")
     spots = layout.spots()
-    best, best_score = (0.0, 0.0), -1.0
+    # Start from no shift, and on a tie keep the smallest shift: a blank or
+    # uniform plate scores 0 everywhere and must not be translated at all.
+    best, best_score = (0.0, 0.0), -math.inf
     n = round(search_mm / step_mm)
     for iy in range(-n, n + 1):
         for ix in range(-n, n + 1):
@@ -174,8 +187,9 @@ def detect_grid(
                 py = round(cy + (s.y_mm + sy) * k)
                 if 0 <= py < rows and 0 <= px < cols:
                     score += float(density[py, px])
-            if score > best_score + 1e-6:
-                best, best_score = (sx, sy), score
+            closer = sx * sx + sy * sy < best[0] ** 2 + best[1] ** 2
+            if score > best_score + 1e-6 or (abs(score - best_score) <= 1e-6 and closer):
+                best, best_score = (sx, sy), max(score, best_score)
     return layout.shifted(*best)
 
 

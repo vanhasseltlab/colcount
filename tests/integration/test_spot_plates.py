@@ -100,8 +100,8 @@ def test_spot_run_exports_one_row_per_spot(tmp_data_root: Path) -> None:
         assert (a1.dilution_exp, a1.sample) == (1, "wt")
         assert (a4.dilution_exp, by_region["C1"].sample) == (4, "mut")
         text = store.export_csv(exp).read_text("utf-8")
-        assert "region,sample" in text
-        assert f"A1,wt,imaged,,20,,20,,{20 * 10**1 * 1000 / 10:.0f}" in text.replace(" ", "")
+        assert "region,sample,region_volume_ul" in text
+        assert f"A1,wt,,imaged,,20,,20,,{20 * 10**1 * 1000 / 10:.0f}" in text.replace(" ", "")
         # The layout survives a reindex.
         store.close()
         again = DataStore.reindex(tmp_data_root)

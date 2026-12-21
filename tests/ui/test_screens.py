@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import tifffile
+from PySide6.QtWidgets import QPushButton
 from pytestqt.qtbot import QtBot
 
 from colcount.app.context import AppContext
@@ -64,8 +65,11 @@ def test_setup_to_run_to_review_to_export(qtbot: QtBot, ctx: AppContext) -> None
     qtbot.waitUntil(lambda: run.snap.seq == 2 and run.snap.state == S.READY, timeout=60_000)
     assert run.count_label.text() == "Last plate: 50 colonies"
     assert run.result_view.marker_count() == 50
-    run.simulate_plate(40)
+    # The button itself: Qt sends clicked(bool), which must not become the
+    # colony count (that used to put an empty plate in).
+    run.sim_btn.click()
     qtbot.waitUntil(lambda: run.snap.state == S.DONE, timeout=60_000)
+    assert "0 colonies" not in run.count_label.text()
     assert run.progress.value() == 2
     assert "done" in run.next_label.text().lower()
 
@@ -228,7 +232,12 @@ def test_region_editor_screen(qtbot: QtBot, ctx: AppContext) -> None:
     w = window(qtbot, ctx)
     screen = w.show_screen("regions", experiment_db_id=exp)
     assert isinstance(screen, RegionScreen)
-    screen.load_and_fit()
+    # Press the real button: Qt sends clicked(bool), which must not be taken
+    # for a layout (that used to raise inside the fit).
+    button = next(
+        b for b in screen.findChildren(QPushButton) if b.text().startswith("Load image and fit")
+    )
+    button.click()
     assert screen.editor is not None
     assert screen.view.marker_count() == 24
     name, x, y, _r = screen.editor.circles_px()[0]
@@ -236,9 +245,72 @@ def test_region_editor_screen(qtbot: QtBot, ctx: AppContext) -> None:
     assert screen.editor.selected == name
     screen.move_spot(1.0, 0.0)
     screen.resize_spot(1.0)
+    # 0 is a real dilution exponent, not "use the plate's"
+    screen.dilution.setValue(0)
+    screen._apply_spot()
+    assert {sp.name: sp for sp in screen.editor.layout.spots()}[name].dilution_exp == 0
     screen.save_template("my grid")
     screen.save_for_experiment()
     saved = GridLayout.from_dict(store.layout_definition(exp) or {})
     moved = {s.name: s for s in saved.spots()}[name]
     assert moved.diameter_mm == 9.0
     assert "my grid" in LayoutLibrary(store.root).names()
+
+
+def test_validation_screen(qtbot: QtBot, ctx: AppContext) -> None:
+    """Build plan 9.2: import manual counts, see the agreement, export for R."""
+    import numpy as np
+
+    from colcount.data.plate_table import PlateRow, number_rows
+    from colcount.data.store import CaptureInfo, ExperimentMeta
+    from colcount.ui.validation import ValidationScreen
+
+    store = ctx.store
+    exp = store.create_experiment(
+        ExperimentMeta("P", "VAL", "Ana"),
+        number_rows([PlateRow("COL", float(i), 0.0, 3) for i in range(2)]),
+    )
+    for spec, n in zip(store.plate_specs(exp), (100, 50), strict=True):
+        ids = store.save_capture(
+            spec.id, {"BL": np.zeros((40, 50), np.uint16)}, CaptureInfo(5000, 0)
+        )
+        store.record_count(ids[0], n, [], "classical-1.0", "h")
+    sheet = store.root / "manual.csv"
+    sheet.write_text(
+        "seq,counter_1_name,count_1,counter_2_name,count_2\n1,Ana,98,Bram,102\n2,Ana,49,Bram,51\n",
+        encoding="utf-8",
+    )
+
+    w = window(qtbot, ctx)
+    screen = w.show_screen("validation", experiment_db_id=exp)
+    assert isinstance(screen, ValidationScreen)
+    screen.import_sheet(sheet)
+    assert screen.table.rowCount() == 4
+    assert "2 plates, 4 manual counts" in screen.summary.text()
+    assert "within 5 %" in screen.summary.text()
+    out = screen.export()
+    assert out is not None and out.exists()
+    assert "manual_count" in out.read_text("utf-8")
+
+
+def test_spiral_layout_offered_in_setup(qtbot: QtBot, ctx: AppContext) -> None:
+    from colcount.analysis.spiral import SpiralLayout
+    from colcount.ui.setup import SetupScreen
+
+    w = window(qtbot, ctx)
+    setup = w.show_screen("setup")
+    assert isinstance(setup, SetupScreen)
+    names = [setup.layout_box.itemText(i) for i in range(setup.layout_box.count())]
+    assert "spread" in names and "spiral, 4 rings x 4 sectors" in names
+    setup.layout_box.setCurrentText("spiral, 4 rings x 4 sectors")
+    assert isinstance(setup.model.layout, SpiralLayout)
+    setup.meta_edits["project_id"].setText("CH01")
+    setup.drugs.setPlainText("COL: 0")
+    setup.times.setText("0")
+    setup.dilutions.setText("3")
+    setup._build()
+    exp = setup.create_experiment()
+    assert exp is not None
+    stored = ctx.store.layout_definition(exp)
+    assert stored is not None and stored["kind"] == "spiral"
+    w.current.leave()  # stop the run the setup screen started
