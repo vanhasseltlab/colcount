@@ -173,3 +173,29 @@ def test_cli_has_gui_command(tmp_path: Path) -> None:
 
     args = build_parser().parse_args(["gui", "--fullscreen"])
     assert args.command == "gui" and args.fullscreen
+
+
+def test_preview_screen_saves_profile_used_in_setup(qtbot: QtBot, ctx: AppContext) -> None:
+    """Build plan 7.3: capture all modes, tune, save as profile; Setup offers it."""
+    from colcount.ui.preview import PreviewScreen
+    from colcount.ui.setup import SetupScreen
+
+    ctx.devices.camera.set_plate(synth.PlateSpec(n_colonies=45, seed=9))  # type: ignore[attr-defined]
+    w = window(qtbot, ctx)
+    pv = w.show_screen("preview")
+    assert isinstance(pv, PreviewScreen)
+    pv.auto.setChecked(False)
+    pv.capture()
+    qtbot.waitUntil(lambda: not pv._busy, timeout=60_000)
+    assert [p.count.text() for p in pv.panels.values()] == ["45 colonies"] * 3
+    assert pv.panels["BL"].use.isChecked() and not pv.panels["DF"].use.isChecked()
+    pv.panels["DF"].use.setChecked(True)
+    pv.panels["DF"].gain.setValue(3.0)
+    pv.save_profile("opaque test")
+    w.show_screen("home")
+    setup = w.show_screen("setup")
+    assert isinstance(setup, SetupScreen)
+    names = [setup.profile.itemText(i) for i in range(setup.profile.count())]
+    assert "opaque test" in names
+    setup.profile.setCurrentText("opaque test")
+    assert [(m.mode, m.gain_db) for m in setup.model.profile.modes] == [("BL", 0.0), ("DF", 3.0)]

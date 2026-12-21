@@ -155,15 +155,29 @@ class RunSession:
         with self.live.paused():
             return self._sequence.run(profile)
 
+    def flat_field_paths(self, mode: str) -> tuple[Path, Path] | None:
+        """Dark frame and gain map of the calibration for ``mode`` (build plan 7.2)."""
+        if self.calibration is None:
+            return None
+        entry = self.calibration.flat_fields.get(mode.split()[0])
+        if not entry:
+            return None
+        return self.store.root / entry["dark"], self.store.root / entry["gain"]
+
     def _analyze(self, path: Path, mode: str) -> AnalysisResult | None:
+        flat_paths = self.flat_field_paths(mode)
         if self.worker is not None:
             job = self.worker.submit(
                 path, mode=mode, count_type=self.count_type,
                 calibration=self.calibration.to_dict() if self.calibration else None,
+                flat_field=flat_paths,
             )  # fmt: skip
             self._paths[job.job_id] = path
             return None
-        result = analyze(tifffile.imread(path), mode, self.count_type, self.calibration)
+        flat = None
+        if flat_paths is not None:
+            flat = (tifffile.imread(flat_paths[0]), tifffile.imread(flat_paths[1]))
+        result = analyze(tifffile.imread(path), mode, self.count_type, self.calibration, None, flat)
         self._result(path, result)
         return result
 
@@ -194,6 +208,9 @@ class RunSession:
 
     def skip(self, reason: str) -> None:
         self.post("skip", reason)
+
+    def change_profile(self, profile: ImagingProfile) -> None:
+        self.post("change_profile", profile)
 
     def capture_now(self) -> None:
         """Manual trigger (button), same as a drawer close after settling."""

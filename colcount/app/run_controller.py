@@ -240,6 +240,14 @@ class RunController:
             self.store.add_correction(self.snap.count_id, self.operator, **correction)
         self._load_next()
 
+    def change_profile(self, profile: ImagingProfile) -> None:
+        """Use another imaging profile from the next capture on (logged, build plan 7.5)."""
+        self._require(RunState.READY, RunState.BLOCKED, RunState.SHOW_RESULT)
+        assert self.snap.experiment_id is not None
+        self.store.change_profile(self.snap.experiment_id, profile.to_dict(), self.operator)
+        self.profile = profile
+        self._persist()
+
     def skip(self, reason: str) -> None:
         self._require(RunState.READY, RunState.BLOCKED, RunState.SHOW_RESULT)
         assert self.snap.spec_id is not None

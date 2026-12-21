@@ -235,3 +235,19 @@ def test_segment_on_empty_signal() -> None:
     sig = np.zeros((50, 50), np.float32)
     seg = segment(sig, np.ones((50, 50), bool), 0.01, UM)
     assert seg.count == 0 and seg.merged_fraction == 0
+
+
+# ------------------------------------------------- 7.4 darkfield and top light
+@pytest.mark.parametrize("mode", ["DF", "TOP"])
+@pytest.mark.parametrize("n", [40, 150, 300])
+def test_darkfield_and_top_light_counts(mode: str, n: int) -> None:
+    s = generate(PlateSpec(n_colonies=n, seed=n, mode=mode))  # type: ignore[arg-type]
+    r = analyze(s.image, mode)
+    assert abs(r.count - n) <= max(1, round(0.01 * n)) and not r.unusable
+
+
+@pytest.mark.parametrize("mode", ["DF", "TOP"])
+def test_darkfield_and_top_light_touching(mode: str) -> None:
+    s = generate(PlateSpec(n_colonies=200, touching_fraction=0.2, seed=11, mode=mode))  # type: ignore[arg-type]
+    r = analyze(s.image, mode)
+    assert abs(r.count - 200) <= 6

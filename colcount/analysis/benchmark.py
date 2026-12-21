@@ -62,6 +62,7 @@ def synthetic_cases(
     sizes: dict[str, float] | None = None,
     touching_fraction: float = 0.1,
     seed: int = 0,
+    mode: str = "BL",
 ) -> Iterator[Case]:
     """Synthetic plates; combinations that do not fit on a plate are skipped."""
     sizes = sizes or SIZE_CLASSES_MM
@@ -69,13 +70,13 @@ def synthetic_cases(
         for n in counts:
             spec = PlateSpec(
                 n_colonies=n, colony_diameter_mm=d, touching_fraction=touching_fraction,
-                seed=seed + 1000 * i + n,
+                seed=seed + 1000 * i + n, mode=mode,  # type: ignore[arg-type]
             )  # fmt: skip
             try:
                 s = generate(spec)
             except ValueError:
                 continue
-            yield Case(f"{size_name}-{n}", s.image, n)
+            yield Case(f"{size_name}-{n}", s.image, n, mode)
 
 
 def folder_cases(folder: Path) -> Iterator[Case]:

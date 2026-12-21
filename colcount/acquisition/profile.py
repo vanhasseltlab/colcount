@@ -57,6 +57,6 @@ DEFAULT_PROFILES = {
     "clear agar": ImagingProfile("clear agar", (ModeSetting("BL", 5000.0),)),
     "PFU": ImagingProfile("PFU", (ModeSetting("BL", 5000.0),)),
     "opaque agar": ImagingProfile(
-        "opaque agar", (ModeSetting("DF", 40000.0, 6.0), ModeSetting("TOP", 20000.0, 0.0, "W"))
+        "opaque agar", (ModeSetting("DF", 20000.0, 6.0), ModeSetting("TOP", 20000.0, 0.0, "W"))
     ),
 }
