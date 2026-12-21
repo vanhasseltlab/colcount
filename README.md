@@ -22,6 +22,20 @@ uv sync
 uv run colcount --version
 ```
 
+Start the desktop app. Without the box connected it runs on the simulators and
+says so in an orange banner; on the Run screen, Space puts a synthetic plate in
+the simulated drawer.
+
+```
+uv run colcount gui
+```
+
+Full screen, as on the lab PC:
+
+```
+uv run colcount gui --fullscreen
+```
+
 Unit and simulator tests (no hardware):
 
 ```

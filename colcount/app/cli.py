@@ -16,6 +16,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
     re = sub.add_parser("reindex", help="rebuild the database from the image and experiment files")
     re.add_argument("--data-root", type=Path, default=None, help="default: from settings")
+    gui = sub.add_parser("gui", help="start the desktop app")
+    gui.add_argument("--fullscreen", action="store_true", help="start in full screen")
     return parser
 
 
@@ -24,6 +26,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "reindex":
         return _reindex(args.data_root)
+    if args.command == "gui":
+        from colcount.ui.main_window import run_app
+
+        return run_app(fullscreen=args.fullscreen)
     parser.print_help()
     return 0
 
