@@ -74,7 +74,11 @@ def test_inline_run_with_blocked_plate_and_live_view(rig) -> None:  # type: igno
         up = s.drain()
         assert up.drawer == ["CLOSED", "OPEN", "CLOSED"]  # the drawer starts open
         assert len(up.results) == 4 and not up.errors
-        assert {snap.state for snap in up.snapshots} >= {S.READY, S.CAPTURING, S.BLOCKED, S.DONE}
+        # Every change is pushed to the screen. READY is left out: the run is
+        # already in it when the session starts, so there is no change to see.
+        states = {snap.state for snap in up.snapshots}
+        assert states >= {S.CAPTURING, S.BLOCKED, S.DONE}
+        assert up.snapshots[-1].state == S.DONE
         assert live.running and live.latest()[1] is not None
     finally:
         s.stop()
