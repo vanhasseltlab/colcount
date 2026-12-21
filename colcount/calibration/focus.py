@@ -1,4 +1,4 @@
-"""Focus score (build plan 3.3): variance of the Laplacian.
+"""Focus score (build plan 3.3): variance of the Laplacian over the squared mean level.
 
 Higher is sharper. Computed on a region with fixed sharp edges (the scale bar
 and its surroundings by default), so the score does not depend on what is on
@@ -22,7 +22,9 @@ def focus_score(img: NDArray[np.generic], roi: Roi | None = None) -> float:
     if region.size < 9:
         raise ValueError("focus ROI is too small")
     lap = ndimage.laplace(region)
-    return float(lap.var())
+    # Divided by the squared mean level, so exposure and gain do not change the score.
+    mean = float(region.mean())
+    return float(lap.var()) / max(mean * mean, 1e-6) * 1e4
 
 
 def scale_bar_roi(

@@ -17,6 +17,7 @@ Data root layout::
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -247,14 +248,7 @@ class DataStore:
         )
         if dup is not None:
             raise StoreError(f"experiment {meta.project_id}/{meta.experiment_id} already exists")
-        profile_row = None
-        if profile is not None:
-            name = str(profile.get("name", "unnamed"))
-            profile_row = s.scalar(select(ImagingProfile).where(ImagingProfile.name == name))
-            if profile_row is None:
-                profile_row = ImagingProfile(name=name, definition=dict(profile))
-                s.add(profile_row)
-                s.flush()
+        profile_row = self._profile_row(s, profile) if profile is not None else None
         folder = naming.experiment_folder(meta.operator, meta.project_id, meta.experiment_id)
         exp = Experiment(
             experiment_id=meta.experiment_id,
@@ -294,6 +288,45 @@ class DataStore:
             )
         s.flush()
         return exp
+
+    @staticmethod
+    def _profile_row(s: Session, profile: Mapping[str, Any]) -> ImagingProfile:
+        """The stored snapshot of a profile definition.
+
+        Rows are never changed, so an experiment always points at the settings
+        it was run with. A name that already exists with other settings is
+        stored as ``name (hash)``.
+        """
+        definition = dict(profile)
+        name = str(definition.get("name", "unnamed"))
+        row = s.scalar(select(ImagingProfile).where(ImagingProfile.name == name))
+        if row is not None and row.definition == definition:
+            return row
+        if row is not None:
+            digest = hashlib.sha256(json.dumps(definition, sort_keys=True).encode()).hexdigest()[:8]
+            name = f"{name} ({digest})"
+            row = s.scalar(select(ImagingProfile).where(ImagingProfile.name == name))
+            if row is not None:
+                return row
+        row = ImagingProfile(name=name, definition=definition)
+        s.add(row)
+        s.flush()
+        return row
+
+    def change_profile(self, experiment_db_id: int, profile: Mapping[str, Any], user: str) -> None:
+        """Switch the imaging profile mid-experiment (build plan 7.5); logged as an event."""
+        with self.session() as s:
+            exp = s.get(Experiment, experiment_db_id)
+            if exp is None:
+                raise StoreError(f"no experiment {experiment_db_id}")
+            old = self._profile_dict(s, exp)
+            row = self._profile_row(s, profile)
+            if row.id == exp.imaging_profile_id:
+                return
+            exp.imaging_profile_id = row.id
+            self._write_experiment_json(exp)
+            self._event(s, "profile_change", exp, user=user,
+                        details={"old": old, "new": dict(profile)})  # fmt: skip
 
     def experiment_dir(self, exp: Experiment) -> Path:
         return self.root / exp.folder

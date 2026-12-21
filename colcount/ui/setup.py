@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from colcount.acquisition.profile import DEFAULT_PROFILES
+from colcount.acquisition.profile_library import ProfileLibrary
 from colcount.app.context import AppContext
 from colcount.app.setup_model import REVIEW_MODES, TABLE_COLUMNS, SetupModel
 from colcount.data.csv_import import template_text
@@ -65,10 +65,7 @@ class SetupScreen(Screen):
         self.count_type.currentTextChanged.connect(self._count_type)
         form.addRow("Count type", self.count_type)
         self.profile = QComboBox()
-        self.profile.addItems(list(DEFAULT_PROFILES))
-        self.profile.currentTextChanged.connect(
-            lambda n: setattr(self.model, "profile", DEFAULT_PROFILES[n])
-        )
+        self.profile.currentTextChanged.connect(self._profile_changed)
         form.addRow("Imaging profile", self.profile)
         self.review = QComboBox()
         self.review.addItems(list(REVIEW_MODES))
@@ -143,11 +140,19 @@ class SetupScreen(Screen):
         for key, e in self.meta_edits.items():
             e.setText(str(self.model.meta.get(key) or ""))
         self.count_type.setCurrentText(self.model.meta.get("count_type", "CFU"))
+        self.profile.blockSignals(True)
+        self.profile.clear()
+        self.profile.addItems(ProfileLibrary(self.ctx.store.root).names())
+        self.profile.blockSignals(False)
         self.profile.setCurrentText(self.model.profile.name)
         self.review.setCurrentText(self.model.review_mode)
         self._refresh_table()
 
     # ---------------------------------------------------------------- edit
+    def _profile_changed(self, name: str) -> None:
+        if name:
+            self.model.profile = ProfileLibrary(self.ctx.store.root).get(name)
+
     def _count_type(self, t: str) -> None:
         self.model.meta["count_type"] = t
         if t == "PFU":

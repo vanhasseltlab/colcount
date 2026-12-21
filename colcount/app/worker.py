@@ -28,6 +28,7 @@ class Job:
     count_type: str = "CFU"
     calibration: Mapping[str, Any] | None = None  # CalibrationRecord.to_dict()
     params: Mapping[str, Any] | None = None  # AnalysisParams fields
+    flat_field: tuple[Path, Path] | None = None  # dark frame, gain map (TIFF paths)
     context: Mapping[str, Any] | None = None  # passed back untouched (e.g. image id)
 
 
@@ -49,7 +50,10 @@ def run_job(job: Job) -> dict[str, Any]:
     image = tifffile.imread(job.image_path)
     cal = CalibrationRecord.from_dict(job.calibration) if job.calibration else None
     params = AnalysisParams(**job.params) if job.params else None
-    return analyze(image, job.mode, job.count_type, cal, params).to_dict()
+    flat = None
+    if job.flat_field is not None:
+        flat = (tifffile.imread(job.flat_field[0]), tifffile.imread(job.flat_field[1]))
+    return analyze(image, job.mode, job.count_type, cal, params, flat).to_dict()
 
 
 class AnalysisWorker:

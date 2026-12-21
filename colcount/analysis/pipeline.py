@@ -147,7 +147,8 @@ def analyze(
             for w in compare(geo, calibration):
                 if w.kind != "focus":
                     drift.append(str(w))
-            if calibration.focus_reference:
+            # The reference is a backlight frame: other modes light the marks differently.
+            if calibration.focus_reference and mode.split()[0].upper() == "BL":
                 focus_ratio = geo.focus / calibration.focus_reference
         except CalibrationError as exc:
             drift.append(f"fiducials_missing: {exc}")

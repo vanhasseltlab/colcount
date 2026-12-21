@@ -41,6 +41,7 @@ class MainWindow(QMainWindow):
         from colcount.ui.calibration import CalibrationScreen
         from colcount.ui.export import ExportScreen
         from colcount.ui.home import HomeScreen
+        from colcount.ui.preview import PreviewScreen
         from colcount.ui.review import ReviewScreen
         from colcount.ui.run import RunScreen
         from colcount.ui.service import ServiceScreen
@@ -69,6 +70,7 @@ class MainWindow(QMainWindow):
             ("run", RunScreen),
             ("review", ReviewScreen),
             ("calibration", CalibrationScreen),
+            ("preview", PreviewScreen),
             ("service", ServiceScreen),
             ("export", ExportScreen),
         ):

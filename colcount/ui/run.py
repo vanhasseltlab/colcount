@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from colcount.acquisition.profile import DEFAULT_PROFILES, ImagingProfile
+from colcount.acquisition.profile_library import ProfileLibrary
 from colcount.analysis.pipeline import AnalysisResult
 from colcount.app.context import AppContext
 from colcount.app.edit_model import EditModel
@@ -109,6 +110,9 @@ class RunScreen(Screen):
         self.undo_btn.setShortcut("Ctrl+Z")
         self.undo_btn.clicked.connect(self._undo)
         extra.addWidget(self.undo_btn)
+        self.profile_btn = QPushButton("Change imaging profile…")
+        self.profile_btn.clicked.connect(self._profile_dialog)
+        extra.addWidget(self.profile_btn)
         self.reassign_btn = QPushButton("Reassign a plate…")
         self.reassign_btn.clicked.connect(self._reassign_dialog)
         extra.addWidget(self.reassign_btn)
@@ -295,6 +299,19 @@ class RunScreen(Screen):
             cam.set_plate(synth.PlateSpec(n_colonies=n, seed=random.randint(0, 10**6)))
         ctrl.set_drawer(False)
         ctrl.set_drawer(True)
+
+    def change_profile(self, name: str) -> None:
+        if self.session is not None:
+            self.session.change_profile(ProfileLibrary(self.ctx.store.root).get(name))
+
+    def _profile_dialog(self) -> None:
+        names = ProfileLibrary(self.ctx.store.root).names()
+        current = self.session.rc.profile.name if self.session else ""
+        idx = names.index(current) if current in names else 0
+        name, ok = QInputDialog.getItem(self, "Imaging profile", "Use from the next plate:",
+                                        names, idx, False)  # fmt: skip
+        if ok:
+            self.change_profile(name)
 
     # ------------------------------------------------------------ reassign
     def _reassign_dialog(self) -> None:
