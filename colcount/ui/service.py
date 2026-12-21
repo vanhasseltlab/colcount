@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from colcount.app.context import AppContext
+from colcount.app.selftest import paths_info, run_selftest
 from colcount.ui.common import LIVE_LEVELS, ImageView, big_button, set_level
 from colcount.ui.main_window import MainWindow, Screen
 
@@ -87,6 +88,20 @@ class ServiceScreen(Screen):
         raw = big_button("Capture raw frame to file")
         raw.clicked.connect(self.capture_raw)
         side.addWidget(raw)
+
+        paths = QGroupBox("Paths and self test")
+        pl = QVBoxLayout(paths)
+        self.paths_label = QLabel("")
+        self.paths_label.setWordWrap(True)
+        self.paths_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        pl.addWidget(self.paths_label)
+        self.selftest_label = QLabel("")
+        self.selftest_label.setWordWrap(True)
+        test = big_button("Run self test")
+        test.clicked.connect(self.run_self_test)
+        pl.addWidget(test)
+        pl.addWidget(self.selftest_label)
+        side.addWidget(paths)
         side.addStretch(1)
         back = big_button("Back", "Esc")
         back.setShortcut("Esc")
@@ -117,6 +132,7 @@ class ServiceScreen(Screen):
         st = dev.controller.status()
         self._drawer_state = "closed" if st.drawer_closed else "open"
         self._camera_changed()
+        self.show_paths()
         self.ctx.live.start()
         self.timer.start()
 
@@ -168,6 +184,18 @@ class ServiceScreen(Screen):
             self.info.setText("FLIPTEST done")
         except Exception as exc:
             self.info.setText(f"fliptest: {exc}")
+
+    def show_paths(self) -> str:
+        """Where the data, the settings and the crash logs are (build plan 10.2)."""
+        text = "\n".join(f"{name}: {path}" for name, path in paths_info(self.ctx.settings))
+        self.paths_label.setText(text)
+        return text
+
+    def run_self_test(self) -> bool:
+        ok, checks = run_selftest(echo=False)
+        self.selftest_label.setText("\n".join(c.line() for c in checks))
+        set_level(self.selftest_label, "ok" if ok else "error")
+        return ok
 
     def capture_raw(self) -> Path:
         with self.ctx.live.paused():

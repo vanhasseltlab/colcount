@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -100,12 +101,27 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
 
+def crash_box(path: Path, exc: BaseException) -> None:
+    """Tell the operator where the crash log is; the run data on disk is intact."""
+    from PySide6.QtWidgets import QMessageBox
+
+    QMessageBox.critical(
+        None,
+        "colcount stopped",
+        f"Something went wrong: {type(exc).__name__}: {exc}\n\n"
+        f"The details are in\n{path}\n\n"
+        "Images and counts already saved are safe. Restart colcount; "
+        "if it keeps happening, send that file to the maintainer.",
+    )
+
+
 def run_app(fullscreen: bool = False, ctx: AppContext | None = None) -> int:
     """Start the desktop app (``colcount gui``)."""
     import sys
 
     from PySide6.QtWidgets import QApplication
 
+    from colcount.app.crash import install_excepthook
     from colcount.app.logging_setup import setup_logging
     from colcount.app.settings import load_settings
 
@@ -113,6 +129,7 @@ def run_app(fullscreen: bool = False, ctx: AppContext | None = None) -> int:
     if ctx is None:
         settings = load_settings()
         setup_logging(settings.data_root, settings.logging)
+        install_excepthook(settings.data_root, show=crash_box)
         ctx = AppContext.create(settings)
     win = MainWindow(ctx)
     win.resize(1400, 900)

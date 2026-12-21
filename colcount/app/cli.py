@@ -18,6 +18,8 @@ def build_parser() -> argparse.ArgumentParser:
     re.add_argument("--data-root", type=Path, default=None, help="default: from settings")
     gui = sub.add_parser("gui", help="start the desktop app")
     gui.add_argument("--fullscreen", action="store_true", help="start in full screen")
+    st = sub.add_parser("selftest", help="check settings, database, devices and analysis")
+    st.add_argument("--data-root", type=Path, default=None, help="default: from settings")
     return parser
 
 
@@ -30,6 +32,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         from colcount.ui.main_window import run_app
 
         return run_app(fullscreen=args.fullscreen)
+    if args.command == "selftest":
+        from colcount.app.selftest import run_selftest
+
+        ok, _ = run_selftest(args.data_root)
+        return 0 if ok else 1
     parser.print_help()
     return 0
 
