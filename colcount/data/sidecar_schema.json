@@ -81,7 +81,8 @@
           "auto_count": {"type": "integer", "minimum": 0},
           "flags": {"type": "array", "items": {"type": "string"}},
           "runtime_s": {"type": "number", "minimum": 0},
-          "created": {"type": "string"}
+          "created": {"type": "string"},
+          "colonies": {"description": "[x, y, diameter_px] per colony, image pixels", "type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}
         }
       }
     },
