@@ -47,6 +47,7 @@ class MainWindow(QMainWindow):
         from colcount.ui.run import RunScreen
         from colcount.ui.service import ServiceScreen
         from colcount.ui.setup import SetupScreen
+        from colcount.ui.validation import ValidationScreen
 
         self.ctx = ctx
         self.setWindowTitle(f"colcount {get_version()}")
@@ -75,6 +76,7 @@ class MainWindow(QMainWindow):
             ("regions", RegionScreen),
             ("service", ServiceScreen),
             ("export", ExportScreen),
+            ("validation", ValidationScreen),
         ):
             screen = cls(ctx, self)
             self.screens[name] = screen

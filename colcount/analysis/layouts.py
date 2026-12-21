@@ -15,13 +15,16 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy import ndimage
 
 from colcount.analysis.measure import Colony
+
+if TYPE_CHECKING:
+    from colcount.analysis.spiral import SpiralLayout
 
 ROW_NAMES = "ABCDEFGHIJKLMNOP"
 
@@ -128,8 +131,16 @@ GRID_TEMPLATES: dict[str, GridLayout] = {
 }
 
 
-def layout_from_dict(d: Mapping[str, Any] | None) -> GridLayout | None:
-    if not d or d.get("kind", "grid") != "grid":
+def layout_from_dict(d: Mapping[str, Any] | None) -> GridLayout | SpiralLayout | None:
+    """A stored layout definition: a spot grid, a spiral, or None for a spread plate."""
+    if not d:
+        return None
+    kind = d.get("kind", "grid")
+    if kind == "spiral":
+        from colcount.analysis.spiral import SpiralLayout
+
+        return SpiralLayout.from_dict(dict(d))
+    if kind != "grid":
         return None
     return GridLayout.from_dict(d)
 

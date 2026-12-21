@@ -13,8 +13,16 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from colcount.analysis.layouts import GRID_TEMPLATES, GridLayout, Spot
+from colcount.analysis.spiral import SpiralLayout
 
 LAYOUT_LIBRARY_FILE = "layouts.json"
+
+#: Spiral templates offered by the setup screen; the deposition table of the
+#: plater in use should replace the example one before real spiral runs.
+SPIRAL_TEMPLATES: dict[str, SpiralLayout] = {
+    "spiral, 4 rings x 4 sectors": SpiralLayout("spiral, 4 rings x 4 sectors"),
+    "spiral, 4 rings, whole rings": SpiralLayout("spiral, 4 rings, whole rings", sectors=1),
+}
 
 
 @dataclass
@@ -93,22 +101,34 @@ class LayoutLibrary:
     def __init__(self, data_root: Path) -> None:
         self.path = data_root / LAYOUT_LIBRARY_FILE
 
-    def _saved(self) -> dict[str, GridLayout]:
+    def _saved(self) -> dict[str, GridLayout | SpiralLayout]:
         if not self.path.exists():
             return {}
         data = json.loads(self.path.read_text("utf-8"))
-        return {d["name"]: GridLayout.from_dict(d) for d in data.get("layouts", [])}
+        out: dict[str, GridLayout | SpiralLayout] = {}
+        for d in data.get("layouts", []):
+            out[d["name"]] = (
+                SpiralLayout.from_dict(d) if d.get("kind") == "spiral" else GridLayout.from_dict(d)
+            )
+        return out
 
     def names(self) -> list[str]:
-        return list(GRID_TEMPLATES) + sorted(n for n in self._saved() if n not in GRID_TEMPLATES)
+        built_in = {**GRID_TEMPLATES, **SPIRAL_TEMPLATES}
+        return list(built_in) + sorted(n for n in self._saved() if n not in built_in)
 
-    def get(self, name: str) -> GridLayout:
+    def get(self, name: str) -> GridLayout | SpiralLayout:
         if name in GRID_TEMPLATES:
             return GRID_TEMPLATES[name]
+        if name in SPIRAL_TEMPLATES:
+            return SPIRAL_TEMPLATES[name]
         return self._saved()[name]
 
-    def save(self, layout: GridLayout) -> None:
-        if layout.name in GRID_TEMPLATES or not layout.name.strip():
+    def save(self, layout: GridLayout | SpiralLayout) -> None:
+        if (
+            layout.name in GRID_TEMPLATES
+            or layout.name in SPIRAL_TEMPLATES
+            or not layout.name.strip()
+        ):
             raise ValueError("save a template under a new name")
         saved = self._saved()
         saved[layout.name] = layout

@@ -62,7 +62,8 @@ def test_pfu_column_name() -> None:
     header = ExportHeader({**header.experiment, "count_type": "PFU"}, "0.1.0", header.exported_at)
     text = format_export(header, rows)
     assert ",pfu_per_ml," in text
-    assert "cfu_per_ml" not in text.split("\n# titre_formula")[1].split("\n", 1)[1]
+    body = text.split("# titre_formula_spiral:")[1].split("\n", 1)[1]
+    assert "cfu_per_ml" not in body
 
 
 def test_readable_with_comment_skipping() -> None:

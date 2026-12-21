@@ -130,9 +130,15 @@ class RegionScreen(Screen):
             self.status.setText("This experiment has no image yet: image one plate first.")
             return
         stored = self.ctx.store.layout_definition(exp)
-        base = layout or (GridLayout.from_dict(stored) if stored else None)
+        base: GridLayout | None = layout
+        if base is None and stored and stored.get("kind", "grid") == "grid":
+            base = GridLayout.from_dict(stored)
         if base is None:
-            base = self.library.get(self.template.currentText())
+            chosen = self.library.get(self.template.currentText())
+            if not isinstance(chosen, GridLayout):
+                self.status.setText("This editor is for spot grids; pick a grid template.")
+                return
+            base = chosen
         image = tifffile.imread(path)
         fitted, center, um = fit_layout(image, base, calibration=self.ctx.calibration())
         self.editor = RegionEditor(fitted, center, um)

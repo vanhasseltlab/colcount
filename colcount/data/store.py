@@ -825,10 +825,16 @@ class DataStore:
             exp = s.get(Experiment, experiment_db_id)
             if exp is None:
                 raise StoreError(f"no experiment {experiment_db_id}")
-            from colcount.analysis.layouts import layout_from_dict
+            from colcount.analysis.layouts import GridLayout, layout_from_dict
+            from colcount.analysis.spiral import SpiralLayout
 
             grid = layout_from_dict(exp.layout_definition)
-            spots = {sp.name: sp for sp in grid.spots()} if grid else {}
+            spots = {sp.name: sp for sp in grid.spots()} if isinstance(grid, GridLayout) else {}
+            sector_volume: dict[str, float] = {}
+            if isinstance(grid, SpiralLayout):
+                for name in grid.region_names():
+                    r0, r1, _a0, _a1 = grid.region(name)
+                    sector_volume[name] = grid.volume_ul(r0, r1)
             for spec in exp.plates:
                 base: dict[str, Any] = {
                     "seq": spec.seq,
@@ -864,6 +870,7 @@ class DataStore:
                     if region == "spots":
                         continue  # whole-plate count of a spot plate: the spots are the rows
                     spot = spots.get(region)
+                    region_volume = sector_volume.get(region)
                     row_base = dict(base)
                     sample = ""
                     if spot is not None:
@@ -882,6 +889,7 @@ class DataStore:
                         ExportRow(
                             region=region,
                             sample=sample,
+                            volume_ul_region=region_volume,
                             auto_count=c.auto_count,
                             corrected_count=corrected,
                             flags=tuple(c.flags),
