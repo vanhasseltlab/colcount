@@ -59,13 +59,13 @@ def test_inline_run_with_blocked_plate_and_live_view(rig) -> None:  # type: igno
     live.start()
     s = session(store, devices, exp, live=live)
     try:
-        assert s.wait_idle(until=lambda: s.rc.state == S.READY)
+        assert s.wait_idle(60, until=lambda: s.rc.state == S.READY)
         put_plate(devices, synth.PlateSpec(n_colonies=60, seed=1))
         assert s.wait_idle(60, until=lambda: s.rc.snap.seq == 2)
         put_plate(devices, synth.PlateSpec(n_colonies=0, draw_plate=False, seed=2))
         assert s.wait_idle(60, until=lambda: s.rc.state == S.BLOCKED)
         s.skip("no plate")
-        assert s.wait_idle(until=lambda: s.rc.snap.seq == 3)
+        assert s.wait_idle(60, until=lambda: s.rc.snap.seq == 3)
         s.capture_now()  # manual trigger, same synthetic scene as before: still no plate
         assert s.wait_idle(60, until=lambda: s.rc.state == S.BLOCKED)
         devices.camera.set_plate(synth.PlateSpec(n_colonies=40, seed=3))  # type: ignore[attr-defined]

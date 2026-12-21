@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from colcount.app.settings import Settings, load_settings
+from colcount.devices.manager import Devices
 from colcount.version import get_version
 
 #: The synthetic plate the pipeline check counts, and the tolerance on it.
@@ -46,8 +47,8 @@ def _timed(name: str, fn: object) -> Check:
     return Check(name, ok, str(detail), time.perf_counter() - t0)
 
 
-def _check_settings() -> str:
-    settings = load_settings()
+def _check_settings(settings: Settings | None) -> str:
+    settings = settings or load_settings()  # raises here, inside a reported check
     return f"data root {settings.data_root}"
 
 
@@ -69,21 +70,23 @@ def _check_database(root: Path) -> str:
     try:
         with store.session() as s:
             n = s.scalar(select(func.count()).select_from(Experiment))
-        return f"schema up to date, {n} experiments"
+        return f"opened and migrated, {n} experiments"
     finally:
         store.close()
 
 
-def _check_devices(settings: Settings) -> str:
+def _check_devices(settings: Settings, devices: Devices | None) -> str:
+    """With ``devices`` the app's own are used: opening a busy camera fails."""
     from colcount.devices.manager import discover
 
-    devices = discover(settings.devices)
+    opened = devices if devices is not None else discover(settings.devices)
     try:
-        info = devices.camera.info()
-        kind = "simulated" if devices.any_simulated else "real"
+        info = opened.camera.info()
+        kind = "simulated" if opened.any_simulated else "real"
         return f"{info.model} ({kind})"
     finally:
-        devices.close()
+        if devices is None:
+            opened.close()
 
 
 def _check_pipeline() -> str:
@@ -114,23 +117,44 @@ def paths_info(settings: Settings | None = None) -> list[tuple[str, Path]]:
     ]
 
 
-def selftest(data_root: Path | None = None) -> Iterator[Check]:
-    """Run the checks, yielding each as it finishes so the console fills live."""
-    settings = load_settings()
-    root = data_root or settings.data_root
-    yield _timed("settings", _check_settings)
+def selftest(
+    data_root: Path | None = None,
+    settings: Settings | None = None,
+    devices: Devices | None = None,
+) -> Iterator[Check]:
+    """Run the checks, yielding each as it finishes so the console fills live.
+
+    The running app passes its own ``settings`` and ``devices``, so the test
+    does not open a camera it already holds. From the command line both are
+    None and everything is loaded afresh.
+    """
+    settings_check = _timed("settings", lambda: _check_settings(settings))
+    yield settings_check
+    loaded = settings
+    if loaded is None and settings_check.ok:
+        loaded = load_settings()
+    root = data_root or (loaded.data_root if loaded else None)
+    if root is None:  # the settings file is broken: the rest cannot be judged
+        for name in ("data root", "database", "devices", "analysis"):
+            yield Check(name, False, "skipped: the settings could not be read")
+        return
     yield _timed("data root", lambda: _check_data_root(root))
     yield _timed("database", lambda: _check_database(root))
-    yield _timed("devices", lambda: _check_devices(settings))
+    yield _timed("devices", lambda: _check_devices(loaded or Settings(), devices))
     yield _timed("analysis", _check_pipeline)
 
 
-def run_selftest(data_root: Path | None = None, echo: bool = True) -> tuple[bool, list[Check]]:
+def run_selftest(
+    data_root: Path | None = None,
+    echo: bool = True,
+    settings: Settings | None = None,
+    devices: Devices | None = None,
+) -> tuple[bool, list[Check]]:
     """Run every check; return whether all passed and the checks themselves."""
     if echo:
         print(f"colcount {get_version()} self test")
     checks: list[Check] = []
-    for check in selftest(data_root):
+    for check in selftest(data_root, settings, devices):
         checks.append(check)
         if echo:
             print(check.line(), flush=True)

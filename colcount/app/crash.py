@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import platform
 import sys
+import threading
 import traceback
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,7 +43,12 @@ def write_crash_log(
     when = when or datetime.now(UTC)
     directory = crash_dir(data_root)
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"crash-{when.strftime('%Y%m%dT%H%M%S')}-{id(exc) & 0xFFFF:04x}.log"
+    stamp = when.strftime("%Y%m%dT%H%M%S_%f")
+    path = directory / f"crash-{stamp}.log"
+    n = 1
+    while path.exists():  # two crashes in the same microsecond: still two files
+        path = directory / f"crash-{stamp}-{n}.log"
+        n += 1
     body = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
     header = [
         f"colcount {get_version()}",
@@ -103,4 +109,11 @@ def install_excepthook(
             print(f"colcount crashed; details in {path}", file=sys.stderr)
         previous(kind, exc, tb)  # type: ignore[operator]
 
+    def handle_thread(args: threading.ExceptHookArgs) -> None:
+        """A crash in the run or preview thread must leave a log too."""
+        if args.exc_value is None:
+            return
+        handle(args.exc_type, args.exc_value, args.exc_traceback)
+
     sys.excepthook = handle
+    threading.excepthook = handle_thread

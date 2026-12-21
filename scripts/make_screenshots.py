@@ -113,6 +113,8 @@ def shoot(out: Path = DOCS_IMAGES) -> list[Path]:
                 if name == "run":  # image one simulated plate, so the views hold a result
                     screen.simulate_plate(120)
                     settle(app, seconds=60.0, until=_has_result(screen))
+                    if not _has_result(screen)():
+                        raise RuntimeError("the simulated plate was never counted")
                 path = out / f"{name}.png"
                 win.grab().save(str(path), "PNG")
                 written.append(path)

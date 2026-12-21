@@ -10,6 +10,7 @@ from typing import Any
 import tifffile
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
+    QApplication,
     QFormLayout,
     QGridLayout,
     QGroupBox,
@@ -192,7 +193,16 @@ class ServiceScreen(Screen):
         return text
 
     def run_self_test(self) -> bool:
-        ok, checks = run_selftest(echo=False)
+        """The app's own settings and devices, so nothing is opened twice."""
+        self.selftest_label.setText("Running the self test…")
+        set_level(self.selftest_label, "warn")
+        QApplication.processEvents()  # it runs here, so let the label show first
+        ok, checks = run_selftest(
+            self.ctx.settings.data_root,
+            echo=False,
+            settings=self.ctx.settings,
+            devices=self.ctx.devices,
+        )
         self.selftest_label.setText("\n".join(c.line() for c in checks))
         set_level(self.selftest_label, "ok" if ok else "error")
         return ok

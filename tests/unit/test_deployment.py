@@ -21,11 +21,11 @@ def test_update_script_does_the_four_steps() -> None:
     for step in (
         'Run "git" @("fetch"',
         'Run "uv" @("sync"',
-        'Run "uv" @("run", "colcount", "reindex")',
+        'Run "uv" @("run", "colcount", "upgrade-db")',
         'Run "uv" @("run", "colcount", "selftest")',
     ):
         assert step in text, f"update.ps1 no longer runs {step}"
-    assert "git checkout --force $before" in text  # rolls back on failure
+    assert "git reset --hard $before" in text  # rolls back on failure
 
 
 def test_selftest_reports_every_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -117,3 +117,81 @@ def test_manual_covers_the_screens() -> None:
     text = (DOCS / "manual.md").read_text(encoding="utf-8")
     for name in SCREENS:
         assert f"images/{name}.png" in text, f"the manual shows no {name} screen"
+
+
+def test_update_script_migrates_without_rebuilding(tmp_path: Path) -> None:
+    """reindex rebuilds the database from files: not something an update does."""
+    text = (SCRIPTS / "update.ps1").read_text(encoding="utf-8")
+    assert 'Run "uv" @("run", "colcount", "upgrade-db")' in text
+    assert '"colcount", "reindex"' not in text
+    assert "colcount backup-db" in text  # the database is copied aside first
+    assert "git reset --hard $before" in text  # and the branch stays a branch
+    assert 'if ($Branch -eq "HEAD")' in text
+
+
+def test_backup_and_upgrade_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from colcount.app.cli import main
+    from colcount.data.db import DB_FILENAME
+
+    assert main(["backup-db", "--data-root", str(tmp_path)]) == 0
+    assert capsys.readouterr().out.strip() == ""  # no database yet
+    assert main(["upgrade-db", "--data-root", str(tmp_path)]) == 0
+    assert (tmp_path / DB_FILENAME).exists()
+    capsys.readouterr()
+    assert main(["backup-db", "--data-root", str(tmp_path)]) == 0
+    copy = Path(capsys.readouterr().out.strip())
+    assert copy.exists() and copy.name.endswith(".pre-update")
+    assert copy.read_bytes() == (tmp_path / DB_FILENAME).read_bytes()
+
+
+def test_selftest_reports_broken_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    bad = tmp_path / "settings.toml"
+    bad.write_text("this is not toml = = =", encoding="utf-8")
+    monkeypatch.setenv("COLCOUNT_SETTINGS", str(bad))
+    ok, checks = run_selftest(echo=False)
+    assert not ok
+    assert checks[0].name == "settings" and not checks[0].ok
+    assert all("skipped" in c.detail for c in checks[1:])
+
+
+def test_selftest_uses_the_devices_it_is_given(tmp_path: Path) -> None:
+    """The Service screen passes the app's devices instead of opening more."""
+    from colcount.devices.manager import Devices
+    from colcount.devices.sim_camera import SimCamera
+    from colcount.devices.sim_controller import SimController
+
+    ctrl = SimController(flip_time_scale=0.0)
+    cam = SimCamera(light_mode=lambda: ctrl.light_mode, simulate_timing=False)
+    ctrl.open()
+    cam.open()
+    devices = Devices(cam, ctrl, True, True)
+    ok, checks = run_selftest(tmp_path, echo=False, devices=devices)
+    assert ok, [c.line() for c in checks if not c.ok]
+    assert cam.is_open  # the self test did not close the app's camera
+    devices.close()
+
+
+def test_two_crashes_in_the_same_second_keep_both_logs(tmp_path: Path) -> None:
+    first = write_crash_log(tmp_path, ValueError("one"))
+    second = write_crash_log(tmp_path, ValueError("two"))
+    assert first != second
+    assert "one" in first.read_text(encoding="utf-8")
+    assert "two" in second.read_text(encoding="utf-8")
+
+
+def test_thread_crashes_are_logged_too(tmp_path: Path) -> None:
+    import threading
+
+    seen: list[Path] = []
+    install_excepthook(tmp_path, show=lambda p, _e: seen.append(p), hook=lambda *a: None)
+    try:
+        thread = threading.Thread(target=lambda: 1 / 0)
+        thread.start()
+        thread.join()
+        assert seen and seen[0].exists()
+        assert "ZeroDivisionError" in seen[0].read_text(encoding="utf-8")
+    finally:
+        import sys
+
+        sys.excepthook = sys.__excepthook__
+        threading.excepthook = threading.__excepthook__
