@@ -170,6 +170,18 @@ class DataStore:
         with open(self.root / EVENTS_FILE, "a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
+    def log_event(
+        self,
+        kind: str,
+        experiment_db_id: int | None = None,
+        user: str = "",
+        details: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Record an event from outside the store (exports, calibration screens...)."""
+        with self.session() as s:
+            exp = s.get(Experiment, experiment_db_id) if experiment_db_id is not None else None
+            self._event(s, kind, exp, None, user, details)
+
     def events(self, kind: str | None = None) -> list[Event]:
         with self.session() as s:
             q = select(Event).order_by(Event.id)
@@ -573,7 +585,13 @@ class DataStore:
         runtime_s: float = 0.0,
         region: str = "plate",
         created: datetime | None = None,
+        colonies: Sequence[Sequence[float]] | None = None,
     ) -> int:
+        """Store an automatic count; ``colonies`` are ``(x, y, diameter_px)`` per colony.
+
+        The colony positions go into the sidecar with the count, so review and
+        COCO export work from the files alone.
+        """
         created = created or now_utc()
         with self.session() as s:
             img = s.get(PlateImage, image_id)
@@ -588,6 +606,8 @@ class DataStore:
                 "runtime_s": float(runtime_s),
                 "created": iso(created),
             }
+            if colonies is not None:
+                entry["colonies"] = [[round(float(v), 2) for v in c[:3]] for c in colonies]
             imageio.update_sidecar(self.root / img.path, lambda sc: sc["analysis"].append(entry))
             count = Count(
                 plate_image=img,
@@ -602,6 +622,21 @@ class DataStore:
             s.add(count)
             s.flush()
             return count.id
+
+    def colony_points(self, count_id: int) -> list[tuple[float, float, float]]:
+        """``(x, y, diameter_px)`` of the colonies found by one count (empty if not stored)."""
+        with self.session() as s:
+            count = s.get(Count, count_id)
+            if count is None:
+                raise StoreError(f"no count {count_id}")
+            img = count.plate_image
+            index = [c.id for c in img.counts].index(count.id)
+            path = self.root / img.path
+        sc = imageio.read_sidecar(imageio.sidecar_path(path))
+        analysis = sc.get("analysis", [])
+        if index >= len(analysis):
+            return []
+        return [(float(x), float(y), float(d)) for x, y, d in analysis[index].get("colonies", [])]
 
     def add_correction(
         self,

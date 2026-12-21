@@ -247,3 +247,27 @@ def test_resume_without_run_raises(setup) -> None:  # type: ignore[no-untyped-de
     store, exp, bench = setup
     with pytest.raises(RunError):
         RunController.resume(store, exp, bench.capture, bench.analyze, "Ana")
+
+
+def test_on_the_fly_review_stores_colonies_and_correction(setup) -> None:  # type: ignore[no-untyped-def]
+    """Build plan 6.4: review mode "every plate" edits the result before accepting."""
+    from colcount.analysis.measure import Colony
+    from colcount.app.edit_model import EditModel
+
+    store, exp, bench = setup
+    colonies = [Colony(i + 1, 10.0 + 10 * i, 20.0, 50.0, 8.0, 0.26, 0.9, 1.0) for i in range(3)]
+    bench.script = [AnalysisResult(3, [], colonies, params_hash="h")]
+    rc = make(store, bench, review=True)
+    rc.select_experiment(exp)
+    rc.plate_ready()
+    assert rc.state == S.SHOW_RESULT and rc.snap.count_id is not None
+    points = store.colony_points(rc.snap.count_id)
+    assert points == [(10.0, 20.0, 8.0), (20.0, 20.0, 8.0), (30.0, 20.0, 8.0)]
+    model = EditModel.from_colonies(points)
+    assert model.click(20.5, 20.0) == "removed"
+    model.click(60.0, 60.0)
+    model.click(5.0, 60.0)
+    rc.accept(model.correction())
+    row = store.export_rows(exp)[0]
+    assert (row.auto_count, row.corrected_count, row.final_count) == (3, 4, 4)
+    assert row.reviewed_by == "Ana"

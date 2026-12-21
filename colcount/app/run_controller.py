@@ -26,7 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -208,6 +208,7 @@ class RunController:
         self.snap.count_id = self.store.record_count(
             self.snap.image_ids[0], result.count, result.flags, result.algorithm_version,
             result.params_hash, result.runtime_s,
+            colonies=[(c.x, c.y, c.diameter_px) for c in result.colonies],
         )  # fmt: skip
         self.snap.auto_count, self.snap.flags = result.count, list(result.flags)
         if is_unusable(result.flags):
@@ -223,10 +224,20 @@ class RunController:
         self.snap.flags = ["analysis_error"]
         self._go(RunState.BLOCKED, f"analysis failed: {error}")
 
-    def accept(self) -> None:
+    def accept(self, correction: Mapping[str, Any] | None = None) -> None:
+        """Accept the shown result and go to the next plate.
+
+        ``correction`` is the on-the-fly review (build plan 6.4): keyword
+        arguments for ``DataStore.add_correction`` as ``EditModel.correction()``
+        returns them, stored for the operator.
+        """
         self._require(RunState.SHOW_RESULT, RunState.BLOCKED)
         if self.snap.state == RunState.BLOCKED and not self.snap.flags == ["analysis_error"]:
             raise RunError("an unusable image cannot be accepted: retake or skip")
+        if correction is not None:
+            if self.snap.count_id is None:
+                raise RunError("no count to correct")
+            self.store.add_correction(self.snap.count_id, self.operator, **correction)
         self._load_next()
 
     def skip(self, reason: str) -> None:
