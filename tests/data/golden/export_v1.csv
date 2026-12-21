@@ -13,8 +13,8 @@
 # imaging_profile: name=clear agar; modes=BL
 # calibration: none
 # titre_formula: cfu_per_ml = final_count * 10^dilution_exp * 1000 / volume_ul
-project_id,experiment_id,operator,species,strain,count_type,medium,seq,drug,concentration,concentration_unit,concentration_code,time_point_h,dilution_exp,volume_ul,replicate_id,region,status,skip_reason,auto_count,corrected_count,final_count,flags,cfu_per_ml,image_file,reviewed_by,comment
-CH01,EXP02,Ana,E. coli,ATCC 25922,CFU,MH agar,1,COL,2,mg/L,C1,10,4,100,1,plate,imaged,,57,,57,,5700000,a.tiff,,
-CH01,EXP02,Ana,E. coli,ATCC 25922,CFU,MH agar,2,COL,2,mg/L,C1,10,5,100,1,plate,imaged,,7,9,9,merged;focus,9000000,b.tiff,Bram,
-CH01,EXP02,Ana,E. coli,ATCC 25922,CFU,MH agar,3,COL,2,mg/L,C1,10,6,100,1,plate,skipped,plate cracked,,,,,,,,
-CH01,EXP02,Ana,E. coli,ATCC 25922,CFU,MH agar,4,COL,2,mg/L,C1,10,2,100,1,plate,imaged,,1200,,1200,tntc,1200000,d.tiff,,"said ""hi"", twice"
+project_id,experiment_id,operator,species,strain,count_type,medium,seq,drug,concentration,concentration_unit,concentration_code,time_point_h,dilution_exp,volume_ul,replicate_id,region,sample,status,skip_reason,auto_count,corrected_count,final_count,flags,cfu_per_ml,image_file,reviewed_by,comment
+CH01,EXP02,Ana,E. coli,ATCC 25922,CFU,MH agar,1,COL,2,mg/L,C1,10,4,100,1,plate,,imaged,,57,,57,,5700000,a.tiff,,
+CH01,EXP02,Ana,E. coli,ATCC 25922,CFU,MH agar,2,COL,2,mg/L,C1,10,5,100,1,plate,,imaged,,7,9,9,merged;focus,9000000,b.tiff,Bram,
+CH01,EXP02,Ana,E. coli,ATCC 25922,CFU,MH agar,3,COL,2,mg/L,C1,10,6,100,1,plate,,skipped,plate cracked,,,,,,,,
+CH01,EXP02,Ana,E. coli,ATCC 25922,CFU,MH agar,4,COL,2,mg/L,C1,10,2,100,1,plate,,imaged,,1200,,1200,tntc,1200000,d.tiff,,"said ""hi"", twice"

@@ -234,6 +234,18 @@ class RunScreen(Screen):
             self.result_view.set_image(img)
         except Exception as exc:
             self.flags_label.setText(f"cannot show image: {exc}")
+        if result.regions:  # spot plate: show the spot circles and their counts
+            circles = [((r["x_px"], r["y_px"], 2 * r["r_px"]), "#1565c0") for r in result.regions]
+            self.result_view.set_markers(
+                [(c.x, c.y, c.diameter_px) for c in result.colonies], extra=circles
+            )
+            per_spot = "  ".join(f"{r['name']}:{r['count']}" for r in result.regions)
+            self.count_label.setText(f"Last plate: {result.count} colonies")
+            self.flags_label.setText(
+                f"Flags: {', '.join(result.flags) or 'none'}\nSpots: {per_spot}"
+            )
+            self.edit = None
+            return
         pts = [(c.x, c.y, c.diameter_px) for c in result.colonies]
         self.edit = EditModel.from_colonies(pts) if self.review_every_plate else None
         self.result_view.set_markers(pts)

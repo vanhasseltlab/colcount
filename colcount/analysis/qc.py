@@ -16,7 +16,10 @@ from numpy.typing import NDArray
 
 from colcount.analysis.params import AnalysisParams
 
-Flag = Literal["tntc", "merged", "focus", "exposure", "no_plate", "drift", "analysis_error"]
+Flag = Literal[
+    "tntc", "merged", "focus", "exposure", "no_plate", "drift", "analysis_error", "no_lawn",
+    "confluent_lysis",
+]  # fmt: skip
 FLAG_ORDER: tuple[Flag, ...] = (
     "no_plate",
     "exposure",
@@ -24,6 +27,8 @@ FLAG_ORDER: tuple[Flag, ...] = (
     "drift",
     "tntc",
     "merged",
+    "no_lawn",
+    "confluent_lysis",
     "analysis_error",
 )
 UNUSABLE: frozenset[str] = frozenset({"no_plate", "exposure", "focus", "analysis_error"})
@@ -73,3 +78,45 @@ def qc_flags(q: QcInputs, params: AnalysisParams | None = None) -> list[Flag]:
 
 def is_unusable(flags: Sequence[str]) -> bool:
     return any(f in UNUSABLE for f in flags)
+
+
+#: Agar inside the dish vs the open backlight ring around it. Clear agar is about
+#: as bright as the ring; a bacterial lawn absorbs a good part of the light.
+LAWN_RATIO = 0.85
+
+
+def lawn_check(
+    img: NDArray[np.generic],
+    plate_mask: NDArray[np.bool_],
+    center: tuple[float, float],
+    radius_px: float,
+    um_per_px: float,
+    mode: str,
+    count_type: str,
+    coverage: float,
+    tntc_coverage: float = 0.5,
+) -> dict[str, float | bool]:
+    """PFU checks (build plan 8.5): is there a lawn, and is it lysed all over?
+
+    Only for PFU plates in backlight. ``no_lawn``: the agar is as bright as the
+    pocket ring around the dish, so there is no lawn to see plaques in.
+    ``confluent_lysis``: plaques cover most of the plate.
+    """
+    if count_type.upper() != "PFU" or mode.split()[0].upper() != "BL":
+        return {}
+    a = np.asarray(img, dtype=np.float32)
+    rows, cols = a.shape[:2]
+    yy, xx = np.ogrid[:rows, :cols]
+    d = np.hypot(xx - center[0], yy - center[1])
+    k = 1000.0 / um_per_px
+    ring = (d > radius_px + 0.5 * k) & (d < radius_px + 2.5 * k)
+    if not ring.any() or not plate_mask.any():
+        return {}
+    ring_level = float(np.percentile(a[ring], 90))
+    agar_level = float(np.median(a[plate_mask]))
+    ratio = agar_level / max(ring_level, 1e-6)
+    return {
+        "lawn_ratio": round(ratio, 3),
+        "no_lawn": ratio > LAWN_RATIO,
+        "confluent_lysis": coverage > tntc_coverage,
+    }

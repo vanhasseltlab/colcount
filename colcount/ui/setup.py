@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from colcount.acquisition.profile_library import ProfileLibrary
 from colcount.app.context import AppContext
+from colcount.app.region_editor import LayoutLibrary
 from colcount.app.setup_model import REVIEW_MODES, TABLE_COLUMNS, SetupModel
 from colcount.data.csv_import import template_text
 from colcount.ui.common import big_button
@@ -67,6 +68,9 @@ class SetupScreen(Screen):
         self.profile = QComboBox()
         self.profile.currentTextChanged.connect(self._profile_changed)
         form.addRow("Imaging profile", self.profile)
+        self.layout_box = QComboBox()
+        self.layout_box.currentTextChanged.connect(self._layout_changed)
+        form.addRow("Plate layout", self.layout_box)
         self.review = QComboBox()
         self.review.addItems(list(REVIEW_MODES))
         self.review.currentTextChanged.connect(lambda m: setattr(self.model, "review_mode", m))
@@ -146,9 +150,24 @@ class SetupScreen(Screen):
         self.profile.blockSignals(False)
         self.profile.setCurrentText(self.model.profile.name)
         self.review.setCurrentText(self.model.review_mode)
+        self.layout_box.blockSignals(True)
+        self.layout_box.clear()
+        self.layout_box.addItems(["spread", *LayoutLibrary(self.ctx.store.root).names()])
+        self.layout_box.blockSignals(False)
+        carried = self.model.layout
+        names = [self.layout_box.itemText(i) for i in range(self.layout_box.count())]
+        if carried is not None and carried.name not in names:
+            self.layout_box.addItem(carried.name)
+        self.layout_box.setCurrentText(carried.name if carried else "spread")
         self._refresh_table()
 
     # ---------------------------------------------------------------- edit
+    def _layout_changed(self, name: str) -> None:
+        if not name or name == "spread":
+            self.model.layout = None
+        elif self.model.layout is None or self.model.layout.name != name:
+            self.model.layout = LayoutLibrary(self.ctx.store.root).get(name)
+
     def _profile_changed(self, name: str) -> None:
         if name:
             self.model.profile = ProfileLibrary(self.ctx.store.root).get(name)

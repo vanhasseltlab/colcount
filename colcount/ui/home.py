@@ -73,12 +73,13 @@ class HomeScreen(Screen):
             "setup": big_button("New experiment", "N", "#1565c0"),
             "review": big_button("Review", "V"),
             "preview": big_button("Imaging setup", "I"),
+            "regions": big_button("Spot layout", "G"),
             "calibration": big_button("Calibrate", "C"),
             "service": big_button("Service", "S"),
             "export": big_button("Export", "E"),
         }
-        keys = {"setup": "N", "review": "V", "preview": "I", "calibration": "C", "service": "S",
-                "export": "E"}  # fmt: skip
+        keys = {"setup": "N", "review": "V", "preview": "I", "regions": "G",
+                "calibration": "C", "service": "S", "export": "E"}  # fmt: skip
         for name, b in self.buttons.items():
             b.setShortcut(keys[name])
             b.clicked.connect(lambda _=False, n=name: self._open(n))

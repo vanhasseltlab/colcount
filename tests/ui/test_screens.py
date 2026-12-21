@@ -8,6 +8,7 @@ import tifffile
 from pytestqt.qtbot import QtBot
 
 from colcount.app.context import AppContext
+from colcount.app.region_editor import LayoutLibrary
 from colcount.app.run_controller import RunState
 from colcount.devices import synth
 from colcount.ui.main_window import MainWindow
@@ -199,3 +200,45 @@ def test_preview_screen_saves_profile_used_in_setup(qtbot: QtBot, ctx: AppContex
     assert "opaque test" in names
     setup.profile.setCurrentText("opaque test")
     assert [(m.mode, m.gain_db) for m in setup.model.profile.modes] == [("BL", 0.0), ("DF", 3.0)]
+
+
+def test_region_editor_screen(qtbot: QtBot, ctx: AppContext) -> None:
+    """Build plan 8.3: fit the grid on an imaged plate, move a spot, save."""
+    import numpy as np
+
+    from colcount.analysis.layouts import GridLayout
+    from colcount.data.plate_table import PlateRow, number_rows
+    from colcount.data.store import CaptureInfo, ExperimentMeta
+    from colcount.ui.regions import RegionScreen
+
+    grid = GridLayout("4 x 6", 4, 6, spot_diameter_mm=8.0)
+    spots = tuple((s.x_mm, s.y_mm, 8.0, 6) for s in grid.spots())
+    image = synth.generate(
+        synth.PlateSpec(spots_mm=spots, colony_diameter_mm=0.8, min_gap_mm=0.15, seed=4)
+    ).image
+    store = ctx.store
+    exp = store.create_experiment(
+        ExperimentMeta("P", "SPOT", "Ana", layout="grid"),
+        number_rows([PlateRow("phage", 0.0, 0.0, 0)]),
+        layout=grid.to_dict(),
+    )
+    spec = store.plate_specs(exp)[0]
+    store.save_capture(spec.id, {"BL": np.asarray(image)}, CaptureInfo(5000, 0))
+
+    w = window(qtbot, ctx)
+    screen = w.show_screen("regions", experiment_db_id=exp)
+    assert isinstance(screen, RegionScreen)
+    screen.load_and_fit()
+    assert screen.editor is not None
+    assert screen.view.marker_count() == 24
+    name, x, y, _r = screen.editor.circles_px()[0]
+    screen._clicked(x, y)
+    assert screen.editor.selected == name
+    screen.move_spot(1.0, 0.0)
+    screen.resize_spot(1.0)
+    screen.save_template("my grid")
+    screen.save_for_experiment()
+    saved = GridLayout.from_dict(store.layout_definition(exp) or {})
+    moved = {s.name: s for s in saved.spots()}[name]
+    assert moved.diameter_mm == 9.0
+    assert "my grid" in LayoutLibrary(store.root).names()

@@ -127,6 +127,9 @@ class PlateSpec:
     draw_plate: bool = True
     #: Extra dark dots (dirt, a stray colony) on the stage: (x_mm, y_mm, diameter_mm).
     specks_mm: tuple[tuple[float, float, float], ...] = ()
+    #: Spot plates: colonies only inside these circles, (x_mm, y_mm, diameter_mm, n).
+    #: When given, ``n_colonies`` is ignored.
+    spots_mm: tuple[tuple[float, float, float, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -243,7 +246,8 @@ def place_colonies(
     spec: PlateSpec, rng: np.random.Generator
 ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
     """Colony centres and radii in mm (dish frame, origin at the dish centre) and group ids."""
-    n = spec.n_colonies
+    n = sum(int(sp[3]) for sp in spec.spots_mm) if spec.spots_mm else spec.n_colonies
+    spot_of = [i for i, sp in enumerate(spec.spots_mm) for _ in range(int(sp[3]))]
     if n < 0:
         raise ValueError("n_colonies must be >= 0")
     mean_r = spec.colony_diameter_mm / 2.0
@@ -279,6 +283,11 @@ def place_colonies(
         return bool(np.all(d >= r_out[:upto] + r + gap))
 
     def random_point(r: float) -> NDArray[np.float64]:
+        if spot_of:
+            sx, sy, sd, _ = spec.spots_mm[spot_of[placed]]
+            rr = max(sd / 2 - r, 0.0) * math.sqrt(rng.random())
+            a = rng.random() * 2 * math.pi
+            return np.array([sx + rr * math.cos(a), sy + rr * math.sin(a)])
         rr = (max_r - r) * math.sqrt(rng.random())
         a = rng.random() * 2 * math.pi
         return np.array([rr * math.cos(a), rr * math.sin(a)])

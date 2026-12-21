@@ -23,6 +23,7 @@ import tifffile
 from colcount.acquisition.capture import LED_SETTLE_S, CaptureResult, CaptureSequence
 from colcount.acquisition.profile import ImagingProfile
 from colcount.acquisition.trigger import DrawerTrigger
+from colcount.analysis.layouts import layout_from_dict
 from colcount.analysis.pipeline import AnalysisResult, analyze
 from colcount.app.live import LiveFeed
 from colcount.app.run_controller import RunController, RunState, Snapshot
@@ -78,6 +79,8 @@ class RunSession:
             if exp is None:
                 raise ValueError(f"no experiment {experiment_db_id}")
             self.count_type = exp.count_type
+            self.layout_dict = dict(exp.layout_definition) if exp.layout_definition else None
+        self.layout = layout_from_dict(self.layout_dict)
         self._sequence = CaptureSequence(
             devices.camera,
             devices.controller,
@@ -170,14 +173,15 @@ class RunSession:
             job = self.worker.submit(
                 path, mode=mode, count_type=self.count_type,
                 calibration=self.calibration.to_dict() if self.calibration else None,
-                flat_field=flat_paths,
+                flat_field=flat_paths, layout=self.layout_dict,
             )  # fmt: skip
             self._paths[job.job_id] = path
             return None
         flat = None
         if flat_paths is not None:
             flat = (tifffile.imread(flat_paths[0]), tifffile.imread(flat_paths[1]))
-        result = analyze(tifffile.imread(path), mode, self.count_type, self.calibration, None, flat)
+        result = analyze(tifffile.imread(path), mode, self.count_type, self.calibration, None, flat,
+                         layout=self.layout)  # fmt: skip
         self._result(path, result)
         return result
 

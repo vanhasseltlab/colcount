@@ -29,6 +29,7 @@ class Job:
     calibration: Mapping[str, Any] | None = None  # CalibrationRecord.to_dict()
     params: Mapping[str, Any] | None = None  # AnalysisParams fields
     flat_field: tuple[Path, Path] | None = None  # dark frame, gain map (TIFF paths)
+    layout: Mapping[str, Any] | None = None  # GridLayout.to_dict() for spot plates
     context: Mapping[str, Any] | None = None  # passed back untouched (e.g. image id)
 
 
@@ -53,7 +54,10 @@ def run_job(job: Job) -> dict[str, Any]:
     flat = None
     if job.flat_field is not None:
         flat = (tifffile.imread(job.flat_field[0]), tifffile.imread(job.flat_field[1]))
-    return analyze(image, job.mode, job.count_type, cal, params, flat).to_dict()
+    from colcount.analysis.layouts import layout_from_dict
+
+    grid = layout_from_dict(job.layout)
+    return analyze(image, job.mode, job.count_type, cal, params, flat, layout=grid).to_dict()
 
 
 class AnalysisWorker:

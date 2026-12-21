@@ -17,11 +17,12 @@ from typing import Any, Literal
 import numpy as np
 from numpy.typing import NDArray
 
+from colcount.analysis.layouts import GridLayout, count_regions, detect_grid
 from colcount.analysis.mask import NoPlateError, PlateMask, find_plate
 from colcount.analysis.measure import Colony, measure_colonies
 from colcount.analysis.params import ALGORITHM_VERSION, AnalysisParams
 from colcount.analysis.preprocess import polarity_for, preprocess
-from colcount.analysis.qc import QcInputs, exposure_stats, is_unusable, qc_flags
+from colcount.analysis.qc import QcInputs, exposure_stats, is_unusable, lawn_check, qc_flags
 from colcount.analysis.segment import segment
 from colcount.calibration.fiducials import CalibrationError, apply_affine, fit_affine
 from colcount.calibration.geometry import FIDUCIALS_MM, NOMINAL_UM_PER_PX
@@ -49,6 +50,9 @@ class AnalysisResult:
     params_hash: str = ""
     params: dict[str, Any] = field(default_factory=dict)
     error: str = ""
+    #: Spot plates: per spot {"name", "count", "x_px", "y_px", "r_px", "colonies"}.
+    regions: list[dict[str, Any]] = field(default_factory=list)
+    flags_extra: dict[str, Any] = field(default_factory=dict)
     labels: NDArray[np.int32] | None = field(default=None, repr=False, compare=False)
 
     @property
@@ -78,6 +82,8 @@ class AnalysisResult:
             "params": self.params,
             "error": self.error,
             "colonies": [c.to_dict() for c in self.colonies],
+            "regions": self.regions,
+            "flags_extra": self.flags_extra,
         }
 
     def to_json(self) -> str:
@@ -103,6 +109,8 @@ class AnalysisResult:
             params_hash=d.get("params_hash", ""),
             params=dict(d.get("params", {})),
             error=d.get("error", ""),
+            regions=list(d.get("regions", [])),
+            flags_extra=dict(d.get("flags_extra", {})),
         )
 
 
@@ -122,8 +130,10 @@ def analyze(
     params: AnalysisParams | None = None,
     flat_field: tuple[NDArray[np.generic], NDArray[np.float32]] | None = None,
     keep_labels: bool = False,
+    layout: GridLayout | None = None,
+    detect_layout: bool = True,
 ) -> AnalysisResult:
-    """Count colonies on a spread plate image."""
+    """Count colonies on a plate image; with ``layout``, also per spot (build plan 8.4)."""
     params = params or AnalysisParams()
     t_start = time.perf_counter()
     timing: dict[str, float] = {}
@@ -202,6 +212,27 @@ def analyze(
         ),
         params,
     )
+    regions: list[dict[str, Any]] = []
+    if layout is not None:
+        grid = layout
+        if detect_layout:
+            grid = detect_grid(pre.signal, layout, local.center, um)
+        for rc in count_regions(colonies, grid, plate.center, um):
+            x, y, r = rc.spot.to_px(plate.center, um)
+            regions.append({
+                "name": rc.spot.name, "count": rc.count, "x_px": round(x, 1),
+                "y_px": round(y, 1), "r_px": round(r, 1),
+                "colonies": [[round(c.x, 2), round(c.y, 2), round(c.diameter_px, 2)]
+                             for c in rc.colonies],
+            })  # fmt: skip
+    extra: dict[str, Any] = {}
+    if count_type.upper() == "PFU":
+        extra = dict(lawn_check(image, plate.mask(image.shape), plate.center, plate.radius_px, um,
+                                mode, count_type, coverage, params.tntc_coverage))  # fmt: skip
+    if extra.get("no_lawn"):
+        flags.append("no_lawn")
+    if extra.get("confluent_lysis"):
+        flags.append("confluent_lysis")
     labels = None
     if keep_labels:
         labels = np.zeros(image.shape[:2], dtype=np.int32)
@@ -221,6 +252,8 @@ def analyze(
         drift_warnings=drift,
         timing_s=timing,
         labels=labels,
+        regions=regions,
+        flags_extra=extra,
         **base,
     )
 
@@ -258,3 +291,28 @@ def render_overlay(
     path.parent.mkdir(parents=True, exist_ok=True)
     pil.save(path)
     return path
+
+
+def fit_layout(
+    image: NDArray[np.generic],
+    layout: GridLayout,
+    mode: str = "BL",
+    count_type: str = "CFU",
+    calibration: CalibrationRecord | None = None,
+    params: AnalysisParams | None = None,
+) -> tuple[GridLayout, tuple[float, float], float]:
+    """Spot auto-detect helper (build plan 8.2): the layout moved onto the spots.
+
+    Returns the fitted layout, the plate centre (px) and the scale (µm/px), which
+    the region editor needs to draw the spots.
+    """
+    params = params or AnalysisParams()
+    um = calibration.um_per_px if calibration else NOMINAL_UM_PER_PX
+    rim: Literal["dark", "bright"] = "dark" if mode.split()[0].upper() == "BL" else "bright"
+    plate = find_plate(image, um, params, _expected_center(calibration), rim=rim)
+    sl = plate.bbox(image.shape)
+    crop = np.asarray(image)[sl]
+    local_center = (plate.center[0] - sl[1].start, plate.center[1] - sl[0].start)
+    local = PlateMask(local_center, plate.radius_px, plate.inner_radius_px, plate.rim_points)
+    pre = preprocess(crop, local.mask(crop.shape), polarity_for(mode, count_type), um, params)
+    return detect_grid(pre.signal, layout, local_center, um), plate.center, um

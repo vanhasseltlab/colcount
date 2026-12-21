@@ -205,11 +205,18 @@ class RunController:
 
     def analysis_done(self, result: AnalysisResult) -> None:
         self._require(RunState.ANALYSING)
+        # Spot plates: the counts that matter are per spot, below.
+        region = "spots" if result.regions else "plate"
         self.snap.count_id = self.store.record_count(
             self.snap.image_ids[0], result.count, result.flags, result.algorithm_version,
-            result.params_hash, result.runtime_s,
+            result.params_hash, result.runtime_s, region=region,
             colonies=[(c.x, c.y, c.diameter_px) for c in result.colonies],
         )  # fmt: skip
+        for reg in result.regions:  # spot plates: one count per spot (build plan 8.4)
+            self.store.record_count(
+                self.snap.image_ids[0], reg["count"], result.flags, result.algorithm_version,
+                result.params_hash, 0.0, region=reg["name"], colonies=reg["colonies"],
+            )  # fmt: skip
         self.snap.auto_count, self.snap.flags = result.count, list(result.flags)
         if is_unusable(result.flags):
             self._go(RunState.BLOCKED, "unusable image: " + ", ".join(result.flags))
