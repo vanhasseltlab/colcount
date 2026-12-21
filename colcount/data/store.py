@@ -213,8 +213,12 @@ class DataStore:
         rows: Sequence[PlateRow],
         profile: Mapping[str, Any] | None = None,
         created: datetime | None = None,
+        layout: Mapping[str, Any] | None = None,
     ) -> int:
-        """Create the experiment folder, ``experiment.json`` and DB rows; returns the DB id."""
+        """Create the experiment folder, ``experiment.json`` and DB rows; returns the DB id.
+
+        ``layout`` is a ``GridLayout.to_dict()`` for spot plates.
+        """
         if not rows:
             raise StoreError("the plate table is empty")
         seqs = [r.seq for r in rows]
@@ -222,6 +226,7 @@ class DataStore:
             raise StoreError("plate rows must be numbered 1..N (use number_rows)")
         with self.session() as s:
             exp = self._insert_experiment(s, meta, rows, profile, created or now_utc())
+            exp.layout_definition = dict(layout) if layout else None
             self._write_experiment_json(exp)
             self._event(s, "experiment_created", exp, user=meta.operator,
                         details={"plates": len(rows)})  # fmt: skip
@@ -328,6 +333,23 @@ class DataStore:
             self._event(s, "profile_change", exp, user=user,
                         details={"old": old, "new": dict(profile)})  # fmt: skip
 
+    def set_layout(self, experiment_db_id: int, layout: Mapping[str, Any], user: str) -> None:
+        """Save an edited spot layout (region editor, build plan 8.3); logged."""
+        with self.session() as s:
+            exp = s.get(Experiment, experiment_db_id)
+            if exp is None:
+                raise StoreError(f"no experiment {experiment_db_id}")
+            exp.layout_definition = dict(layout)
+            self._write_experiment_json(exp)
+            self._event(s, "layout_change", exp, user=user, details={"name": layout.get("name")})
+
+    def layout_definition(self, experiment_db_id: int) -> dict[str, Any] | None:
+        with self.session() as s:
+            exp = s.get(Experiment, experiment_db_id)
+            if exp is None:
+                raise StoreError(f"no experiment {experiment_db_id}")
+            return dict(exp.layout_definition) if exp.layout_definition else None
+
     def experiment_dir(self, exp: Experiment) -> Path:
         return self.root / exp.folder
 
@@ -363,6 +385,7 @@ class DataStore:
             "status": exp.status,
             "created": iso(exp.created),
             "imaging_profile": self._profile_dict(s, exp),
+            "layout_definition": exp.layout_definition,
             "plates": [
                 {
                     "seq": p.seq,
@@ -802,6 +825,10 @@ class DataStore:
             exp = s.get(Experiment, experiment_db_id)
             if exp is None:
                 raise StoreError(f"no experiment {experiment_db_id}")
+            from colcount.analysis.layouts import layout_from_dict
+
+            grid = layout_from_dict(exp.layout_definition)
+            spots = {sp.name: sp for sp in grid.spots()} if grid else {}
             for spec in exp.plates:
                 base: dict[str, Any] = {
                     "seq": spec.seq,
@@ -834,6 +861,15 @@ class DataStore:
                     )
                     continue
                 for region, c in latest.items():
+                    if region == "spots":
+                        continue  # whole-plate count of a spot plate: the spots are the rows
+                    spot = spots.get(region)
+                    row_base = dict(base)
+                    sample = ""
+                    if spot is not None:
+                        if spot.dilution_exp is not None:
+                            row_base["dilution_exp"] = spot.dilution_exp
+                        sample = spot.sample
                     corr = c.corrections[-1] if c.corrections else None
                     corrected = None
                     if corr is not None:
@@ -845,12 +881,13 @@ class DataStore:
                     rows.append(
                         ExportRow(
                             region=region,
+                            sample=sample,
                             auto_count=c.auto_count,
                             corrected_count=corrected,
                             flags=tuple(c.flags),
                             image_file=Path(img.path).name,
                             reviewed_by=corr.user if corr else "",
-                            **base,
+                            **row_base,
                         )
                     )
         return rows
@@ -930,6 +967,7 @@ class DataStore:
                     parse_iso(doc["created"]), doc.get("status", "setup"),
                 )  # fmt: skip
                 exp.folder = path.parent.relative_to(self.root).as_posix()
+                exp.layout_definition = doc.get("layout_definition")
                 keys[(meta.project_id, meta.experiment_id)] = exp.id
                 self._load_images(s, exp, path.parent)
             for cal_path in sorted((self.root / CALIBRATION_DIR).glob("cal_*.json")):

@@ -40,6 +40,7 @@ class ExportRow:
     replicate_id: str
     region: str
     status: str
+    sample: str = ""  # spot plates: the spot's sample, if the layout names one
     skip_reason: str = ""
     auto_count: int | None = None
     corrected_count: int | None = None
@@ -110,8 +111,8 @@ def format_export(header: ExportHeader, rows: Iterable[ExportRow]) -> str:
     w.writerow(
         [*METADATA_COLUMNS, "seq", "drug", "concentration", "concentration_unit",
          "concentration_code", "time_point_h", "dilution_exp", "volume_ul", "replicate_id",
-         "region", "status", "skip_reason", "auto_count", "corrected_count", "final_count",
-         "flags", titre_col, "image_file", "reviewed_by", "comment"]
+         "region", "sample", "status", "skip_reason", "auto_count", "corrected_count",
+         "final_count", "flags", titre_col, "image_file", "reviewed_by", "comment"]
     )  # fmt: skip
     meta = [str(exp.get(c, "")) for c in METADATA_COLUMNS]
     for r in rows:
@@ -119,7 +120,7 @@ def format_export(header: ExportHeader, rows: Iterable[ExportRow]) -> str:
         w.writerow(
             [*meta, r.seq, r.drug, _num(r.concentration), unit, f"C{r.concentration_code}",
              _num(r.time_point_h), r.dilution_exp, _num(r.volume_ul), r.replicate_id, r.region,
-             r.status, r.skip_reason, _num(r.auto_count), _num(r.corrected_count),
+             r.sample, r.status, r.skip_reason, _num(r.auto_count), _num(r.corrected_count),
              _num(r.final_count), ";".join(r.flags), _num(titre), r.image_file, r.reviewed_by,
              r.comment]
         )  # fmt: skip

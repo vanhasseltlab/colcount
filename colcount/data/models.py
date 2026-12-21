@@ -100,6 +100,8 @@ class Experiment(Base):
         ForeignKey("imaging_profiles.id"), nullable=True
     )
     layout: Mapped[str] = mapped_column(String(20), default="spread")
+    #: GridLayout.to_dict() for spot plates, None for spread plates.
+    layout_definition: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     review_mode: Mapped[str] = mapped_column(String(20), default="flagged")
     status: Mapped[str] = mapped_column(String(20), default="setup")
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

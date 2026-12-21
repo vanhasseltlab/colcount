@@ -84,7 +84,9 @@ def coco_dataset(
                 if spec.status != "imaged" or not primaries:
                     continue
                 img = primaries[-1]
-                counts: list[Count] = [c for c in img.counts if c.region in ("plate", spec.region)]
+                counts: list[Count] = [
+                    c for c in img.counts if c.region in ("plate", "spots", spec.region)
+                ]
                 if not counts or not counts[-1].corrections:
                     continue
                 c = counts[-1]

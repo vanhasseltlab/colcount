@@ -18,6 +18,7 @@ from typing import Any
 from sqlalchemy import select
 
 from colcount.acquisition.profile import DEFAULT_PROFILES, ImagingProfile
+from colcount.analysis.layouts import GridLayout, layout_from_dict
 from colcount.data.csv_import import read_plate_table
 from colcount.data.models import Experiment
 from colcount.data.plate_table import (
@@ -74,6 +75,7 @@ class SetupModel:
     rows: list[PlateRow] = field(default_factory=list)
     profile: ImagingProfile = DEFAULT_PROFILES["clear agar"]
     review_mode: str = "flagged"
+    layout: GridLayout | None = None  # None: spread plate
 
     # -------------------------------------------------------------- build
     @classmethod
@@ -101,6 +103,7 @@ class SetupModel:
                     layout=last.layout,
                 )
                 m.review_mode = last.review_mode
+                m.layout = layout_from_dict(last.layout_definition)
                 m.meta["experiment_id"] = next_experiment_id(last.experiment_id)
                 taken = {
                     e.experiment_id
@@ -200,4 +203,6 @@ class SetupModel:
                 "review_mode": self.review_mode,
             }
         )
-        return store.create_experiment(meta, self.rows, self.profile.to_dict())
+        meta = replace(meta, layout="grid" if self.layout is not None else "spread")
+        layout = self.layout.to_dict() if self.layout is not None else None
+        return store.create_experiment(meta, self.rows, self.profile.to_dict(), layout=layout)

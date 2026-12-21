@@ -93,7 +93,9 @@ def review_items(store: DataStore, experiment_db_id: int | None = None) -> list[
                 if spec.status != "imaged" or not primaries:
                     continue
                 img = primaries[-1]
-                counts: list[Count] = [c for c in img.counts if c.region in ("plate", spec.region)]
+                counts: list[Count] = [
+                    c for c in img.counts if c.region in ("plate", "spots", spec.region)
+                ]
                 if not counts:
                     continue
                 c = counts[-1]
